@@ -1,3 +1,4 @@
+import { paymentCreation, paymentKey } from './payment-creation.js';
 import { eventSchemaReady } from './event-schema.js';
 import { educationAdmin } from './education-admin.js';
 import { createWeatherRouter } from './weather.js';
@@ -17,6 +18,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import {
   money,
+  paymentSchema,
   importPersonSchema as personSchema,
   normalizePhone,
   normalizeDni,
@@ -215,7 +217,47 @@ api.get('/payments', async (req, res) =>
     ]),
   ),
 );
-api.post('/payments', async (req, res) => res.status(201).json(await paymentSave(req.body)));
+api.get('/payments/creation-status', async (req, res) => {
+  const result = await paymentCreation(res.locals.paymentAuthority, paymentKey(req));
+  res
+    .set('Cache-Control', 'no-store')
+    .json(
+      result?.status === 'confirmed'
+        ? { status: 'confirmed', id: result.id }
+        : { status: result?.status ?? 'unconfirmed' },
+    );
+});
+api.post('/payments/creation-cancellation', async (req, res) => {
+  if (req.body?.cancel !== true)
+    throw new AppError(400, 'Confirmá explícitamente la cancelación.', {
+      code: 'PAYMENT_CANCELLATION_REQUIRED',
+    });
+  const result = await paymentCreation(
+    res.locals.paymentAuthority,
+    paymentKey(req),
+    undefined,
+    true,
+  );
+  if (!result) throw new AppError(503, 'Resultado no disponible.');
+  res
+    .set('Cache-Control', 'no-store')
+    .json(
+      result.status === 'confirmed'
+        ? { status: 'confirmed', id: result.id }
+        : { status: 'cancelled' },
+    );
+});
+api.post('/payments', async (req, res) => {
+  const key = paymentKey(req);
+  const result = await paymentCreation(
+    res.locals.paymentAuthority,
+    key,
+    paymentSchema.parse(req.body),
+  );
+  if (!result || result.status !== 'confirmed')
+    throw new AppError(503, 'Resultado de alta no disponible.');
+  res.status(result.created ? 201 : 200).json({ id: result.id });
+});
 api.put('/payments/:id', async (req, res) =>
   res.json(await paymentSave(req.body, id(req.params.id))),
 );

@@ -4,9 +4,11 @@ import { personName, comparePeople } from './person-presentation';
 import { EducationPresential } from './EducationPresential';
 export { comparePeople as comparePeriodPeople } from './person-presentation';
 export { Configuration } from './Configuration';
-import { useState } from 'react';
+import { PaymentIntent, refreshPaymentView } from './payment-intent';
+import { PaymentRecovery } from './PaymentRecovery';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { api } from './api';
 import {
@@ -251,6 +253,16 @@ function PersonMonthMember({ person }: { person: any }) {
   const payments = useData('payments', `/payments?period_id=${period}`, !!period);
   const [enroll, setEnroll] = useState<any>();
   const [payment, setPayment] = useState<any>();
+  const [paymentNotice, setPaymentNotice] = useState<{ message: string }>();
+  const registerPayment = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!paymentNotice) return;
+    const frame = requestAnimationFrame(() => {
+      const trigger = registerPayment.current;
+      if (trigger?.isConnected && !trigger.disabled) trigger.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [paymentNotice]);
   const [due, setDue] = useState(false);
   const closed = periods.find((p) => p.id === period)?.status === 'closed';
   const account = a.data?.[0];
@@ -352,10 +364,18 @@ function PersonMonthMember({ person }: { person: any }) {
         )}
         <div className="section-heading">
           <h3>Movimientos del período</h3>
-          <button className="primary" disabled={closed} onClick={() => setPayment({})}>
+          <button
+            ref={registerPayment}
+            className="primary"
+            disabled={closed}
+            onClick={() => setPayment({})}
+          >
             Registrar pago
           </button>
         </div>
+        <p role="status" aria-atomic="true">
+          {paymentNotice?.message}
+        </p>
         <QueryFeedback query={payments} label="pagos de la persona" />
         {payments.isPending && <ListSkeleton label="Cargando pagos de la persona…" />}
         {rows.map((p: any) => (
@@ -382,7 +402,15 @@ function PersonMonthMember({ person }: { person: any }) {
         <EnrollmentForm person={person} enrollment={enroll} close={() => setEnroll(undefined)} />
       )}
       {payment && (
-        <PaymentForm person={person} payment={payment} close={() => setPayment(undefined)} />
+        <PaymentForm
+          person={person}
+          payment={payment}
+          close={() => setPayment(undefined)}
+          onRecovered={(message) => {
+            setPaymentNotice({ message });
+            setPayment(undefined);
+          }}
+        />
       )}
       {due && <DueForm person={person} account={account} close={() => setDue(false)} />}
     </>
@@ -519,10 +547,12 @@ function PaymentForm({
   person,
   payment: p,
   close,
+  onRecovered,
 }: {
   person: any;
   payment: Partial<Payment>;
   close: () => void;
+  onRecovered?: (message: string) => void;
 }) {
   const { period } = usePeriod();
   const [data, set] = useState({
@@ -533,9 +563,50 @@ function PaymentForm({
     notes: p.notes || '',
   });
   const [error, setError] = useState('');
-  const m = useSave(p.id ? `/payments/${p.id}` : '/payments', p.id ? 'PUT' : 'POST', close);
+  const m = useSave('/payments/' + p.id, 'PUT', close);
+  const attempt = useRef<PaymentIntent | undefined>(undefined);
+  const qc = useQueryClient();
+  const [sending, setSending] = useState(false);
+  async function submitNew(intent: PaymentIntent) {
+    if (intent.phase === 'sending') return;
+    setSending(true);
+    try {
+      const result = await intent.send(localStorage);
+      if (result) {
+        window.dispatchEvent(
+          new CustomEvent('toast', { detail: intent.cleanupWarning || 'Pago registrado.' }),
+        );
+        void refreshPaymentView(() => qc.invalidateQueries()).then((warning) => {
+          if (warning)
+            window.dispatchEvent(
+              new CustomEvent('toast', { detail: 'Pago registrado. ' + warning }),
+            );
+        });
+        close();
+      }
+    } catch (e) {
+      if (intent.phase === 'prepared' || intent.phase === 'cancelled') attempt.current = undefined;
+      setError(
+        intent.phase === 'uncertain'
+          ? 'Resultado incierto. Verificá el registro antes de iniciar otro pago.'
+          : e instanceof Error
+            ? e.message
+            : 'No se pudo registrar el pago.',
+      );
+    } finally {
+      setSending(false);
+      window.dispatchEvent(new Event('payment-intent'));
+    }
+  }
   return (
     <Modal title={p.id ? 'Editar pago' : 'Registrar pago'} close={close}>
+      {!p.id && !sending && (
+        <PaymentRecovery
+          onResolved={(key, message) => {
+            if (attempt.current?.key === key) onRecovered?.(message);
+          }}
+        />
+      )}
       <p className="participant-name">{personName(person)}</p>
       <form
         onSubmit={(e) => {
@@ -547,64 +618,93 @@ function PaymentForm({
             return;
           }
           setError('');
-          m.mutate(body);
+          if (p.id) m.mutate(body);
+          else {
+            if (!attempt.current || attempt.current.editable)
+              attempt.current = new PaymentIntent(v.data);
+            void submitNew(attempt.current);
+          }
         }}
       >
-        <div className="form-grid">
-          <Field label="Fecha">
-            <input
-              type="date"
+        <fieldset disabled={!p.id && !!attempt.current && !attempt.current.editable}>
+          <div className="form-grid">
+            <Field label="Fecha">
+              <input
+                type="date"
+                required
+                value={data.date}
+                onInput={(e) => {
+                  const date = e.currentTarget.value;
+                  set((current) => ({ ...current, date }));
+                }}
+                onChange={(e) => set({ ...data, date: e.target.value })}
+              />
+            </Field>
+            <Field label="Monto (ARS)">
+              <input
+                required
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={data.amount}
+                onChange={(e) => set({ ...data, amount: e.target.value })}
+              />
+            </Field>
+          </div>
+          <Field label="Receptor">
+            <select
               required
-              value={data.date}
-              onInput={(e) => {
-                const date = e.currentTarget.value;
-                set((current) => ({ ...current, date }));
-              }}
-              onChange={(e) => set({ ...data, date: e.target.value })}
+              value={data.recipient}
+              onChange={(e) => set({ ...data, recipient: e.target.value })}
+            >
+              <option value="">Seleccionar receptor</option>
+              <option value="jesica">Jésica</option>
+              <option value="hernan">Hernán</option>
+            </select>
+          </Field>
+          <Field label="Medio de pago">
+            <select
+              required
+              value={data.method}
+              onChange={(e) => set({ ...data, method: e.target.value })}
+            >
+              <option value="">Seleccionar medio</option>
+              <option value="transfer">Transferencia</option>
+              <option value="cash">Efectivo</option>
+            </select>
+          </Field>
+          <Field label="Observaciones">
+            <textarea
+              value={data.notes}
+              onChange={(e) => set({ ...data, notes: e.target.value })}
             />
           </Field>
-          <Field label="Monto (ARS)">
-            <input
-              required
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={data.amount}
-              onChange={(e) => set({ ...data, amount: e.target.value })}
-            />
-          </Field>
-        </div>
-        <Field label="Receptor">
-          <select
-            required
-            value={data.recipient}
-            onChange={(e) => set({ ...data, recipient: e.target.value })}
-          >
-            <option value="">Seleccionar receptor</option>
-            <option value="jesica">Jésica</option>
-            <option value="hernan">Hernán</option>
-          </select>
-        </Field>
-        <Field label="Medio de pago">
-          <select
-            required
-            value={data.method}
-            onChange={(e) => set({ ...data, method: e.target.value })}
-          >
-            <option value="">Seleccionar medio</option>
-            <option value="transfer">Transferencia</option>
-            <option value="cash">Efectivo</option>
-          </select>
-        </Field>
-        <Field label="Observaciones">
-          <textarea value={data.notes} onChange={(e) => set({ ...data, notes: e.target.value })} />
-        </Field>
-        <p className="muted">
-          Para un pago dividido, registrá un movimiento por cada combinación de receptor y medio.
-        </p>
+          <p className="muted">
+            Para un pago dividido, registrá un movimiento por cada combinación de receptor y medio.
+          </p>
+        </fieldset>
         <ErrorBox error={error ? new Error(error) : m.error} />
         <div className="actions">
-          <SaveButton pending={m.isPending} />
+          {attempt.current?.phase === 'uncertain' ? (
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => {
+                if (attempt.current) void submitNew(attempt.current);
+              }}
+            >
+              Reintentar el mismo pago
+            </button>
+          ) : (
+            <SaveButton
+              pending={
+                m.isPending ||
+                sending ||
+                attempt.current?.phase === 'conflict' ||
+                attempt.current?.phase === 'confirmed'
+              }
+            />
+          )}
         </div>
       </form>
     </Modal>
@@ -748,6 +848,7 @@ function PaymentsPeriod() {
     .sort(comparePeople);
   return (
     <>
+      <PaymentRecovery />
       <Heading title="Cobros Período" sub="Cuentas mensuales, movimientos y carteras.">
         <button className="primary" disabled={!period || closed} onClick={() => setPick(true)}>
           <Plus size={17} /> Registrar pago

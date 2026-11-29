@@ -2,7 +2,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
-    public details?: any,
+    public details?: { code?: string; [key: string]: unknown },
   ) {
     super(message);
   }
@@ -25,14 +25,25 @@ export function download(content: string, filename: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function api<T = any>(
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  extraHeaders?: Record<string, string>,
+): Promise<T> {
   const r = await fetch(`/api${path}`, {
     method,
     credentials: 'same-origin',
-    headers: body instanceof FormData ? {} : { 'Content-Type': 'application/json' },
+    headers: {
+      ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+      ...extraHeaders,
+    },
+    ...(extraHeaders?.['Idempotency-Key'] ? { signal: AbortSignal.timeout(30000) } : {}),
     body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
   });
   const data = await r.json();
+  if (data === null || typeof data !== 'object')
+    throw new ApiError('Respuesta inesperada del servidor.', r.status);
   if (typeof window !== 'undefined' && r.status === 401 && !path.startsWith('/auth/'))
     window.dispatchEvent(new Event('session-expired'));
   // A business conflict/outage is not necessarily an authentication failure.

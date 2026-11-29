@@ -4,7 +4,12 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { query, execute } from './db.js';
 import { createProxyDiagnostics } from './proxy-diagnostics.js';
-import { authenticateIdentitySession, revokePresentedIdentitySession } from './identity.js';
+import {
+  authenticateIdentitySession,
+  sessionDigest,
+  revokePresentedIdentitySession,
+} from './identity.js';
+import type { PaymentAuthority } from './payment-creation.js';
 export type Principal =
   { kind: 'identity'; userId: string; displayName: string; roles: string[] } | { kind: 'legacy' };
 const lifetime = 8 * 60 * 60 * 1000;
@@ -96,6 +101,7 @@ export function authentication(options: AuthOptions = {}) {
     req: Parameters<RequestHandler>[0],
   ): Promise<{
     principal?: Principal;
+    paymentAuthority?: PaymentAuthority;
     expiresAt?: number;
     status?: number;
   }> => {
@@ -114,32 +120,46 @@ export function authentication(options: AuthOptions = {}) {
               displayName: user.display_name,
               roles: user.roles,
             },
+            paymentAuthority: {
+              kind: 'identity',
+              owner: user.id,
+              session: sessionDigest(cookies[0])!,
+            },
             expiresAt: user.expiresAt,
           }
         : { status: 401 };
     }
     if (!configured) return { status: 503 };
-    return (await valid(req)) ? { principal: { kind: 'legacy' } } : { status: 401 };
+    const key = keyFor(req);
+    if (!key || !(await valid(req))) return { status: 401 };
+    return {
+      principal: { kind: 'legacy' },
+      paymentAuthority: {
+        kind: 'legacy',
+        session: key,
+        // The database scopes this authority to one installation; the session still authenticates it.
+        owner: 'shared-admin',
+      },
+    };
   };
   const guard: RequestHandler = async (req, res, next) => {
     try {
       const state = await resolve(req);
       if (!state.principal) {
-        res
-          .status(state.status || 401)
-          .json(
-            state.status === 409
-              ? methodConflict
-              : {
-                  message:
-                    state.status === 503
-                      ? 'Acceso administrativo no disponible.'
-                      : 'Ingresá para acceder al CRM.',
-                },
-          );
+        res.status(state.status || 401).json(
+          state.status === 409
+            ? methodConflict
+            : {
+                message:
+                  state.status === 503
+                    ? 'Acceso administrativo no disponible.'
+                    : 'Ingresá para acceder al CRM.',
+              },
+        );
         return;
       }
       res.locals.principal = state.principal;
+      res.locals.paymentAuthority = state.paymentAuthority;
       next();
     } catch {
       res.status(503).json({ message: 'Acceso administrativo temporalmente no disponible.' });

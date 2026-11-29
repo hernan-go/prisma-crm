@@ -275,35 +275,44 @@ export async function authenticateIdentitySession(
     [hash],
   );
   if (!hint) return undefined;
-  return transaction(async (db) => {
-    const institution = await lockInstitution(db);
-    if (
-      options.requireInstitution &&
-      (!institution?.initialized ||
-        !institution.admin_one ||
-        !institution.admin_two ||
-        institution.admin_one === institution.admin_two ||
-        ![institution.admin_one, institution.admin_two].includes(hint.user_id))
-    )
-      return undefined;
-    const user = await lockedUser(hint.user_id, db);
-    if (options.requireInstitution) {
-      const accounts = await query(
-        "SELECT subject FROM identity_external_accounts WHERE user_id=? AND provider='google' FOR UPDATE",
-        [user.id],
-        db,
-      );
-      if (!accounts.length) return undefined;
-    }
-    const [session] = await query<{ live: number; revoked_at: number | null; expires_at: number }>(
-      'SELECT expires_at,expires_at>CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000 AS UNSIGNED) AS live,revoked_at FROM identity_sessions WHERE token_hash=? AND user_id=? AND application=? FOR UPDATE',
-      [hash, user.id, application],
+  return transaction((db) =>
+    authenticateLockedIdentity(db, hash, hint.user_id, application, options),
+  );
+}
+export async function authenticateLockedIdentity(
+  db: Connection,
+  hash: string,
+  userId: string,
+  application: string,
+  options: { requireInstitution?: boolean },
+) {
+  const institution = await lockInstitution(db);
+  if (
+    options.requireInstitution &&
+    (!institution?.initialized ||
+      !institution.admin_one ||
+      !institution.admin_two ||
+      institution.admin_one === institution.admin_two ||
+      ![institution.admin_one, institution.admin_two].includes(userId))
+  )
+    return undefined;
+  const user = await lockedUser(userId, db);
+  if (options.requireInstitution) {
+    const accounts = await query(
+      "SELECT subject FROM identity_external_accounts WHERE user_id=? AND provider='google' FOR UPDATE",
+      [user.id],
       db,
     );
-    if (!session || session.revoked_at !== null || !session.live || !permits(user, 'admin'))
-      return undefined;
-    return { ...user, expiresAt: Number(session.expires_at) };
-  });
+    if (!accounts.length) return undefined;
+  }
+  const [session] = await query<{ live: number; revoked_at: number | null; expires_at: number }>(
+    'SELECT expires_at,expires_at>CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000 AS UNSIGNED) AS live,revoked_at FROM identity_sessions WHERE token_hash=? AND user_id=? AND application=? FOR UPDATE',
+    [hash, user.id, application],
+    db,
+  );
+  if (!session || session.revoked_at !== null || !session.live || !permits(user, 'admin'))
+    return undefined;
+  return { ...user, expiresAt: Number(session.expires_at) };
 }
 /** Resolve ownership from the opaque credential, including expired/revoked sessions. */
 export async function revokePresentedIdentitySession(token: string) {

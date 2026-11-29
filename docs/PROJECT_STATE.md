@@ -1,5 +1,11 @@
 # PRISMA CRM — Estado actual
 
+## N1.1 — G1 aceptada técnicamente
+
+Alta idempotente de pagos implementada y probada sobre PWA-4. ChatGPT aceptó R3 y la QA final de navegador. O1 queda cerrado con autoridad legacy compartida por instalación y O2 con avisos terminales accesibles y retorno de foco. La QA de identidad individual en navegador queda diferida hasta retomar Google OAuth. [Resultados y límites](iterations/2026-11-n1-payment-idempotency.md).
+
+Pendientes: commit, push, CI remota, integración, migración y despliegue.
+
 ## PWA-4 — cierre productivo acreditado (25/11/2026)
 
 `main` local y remota en `a09ee5ce8caca2098f30a99d1e6956061d22c82f`;

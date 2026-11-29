@@ -10,7 +10,10 @@ export function formsFinanceTests(agent: any, password: string) {
       schedule: number,
       serial = 0;
     const post = async (path: string, body: any) => {
-      const r = await agent.post('/api' + path).send(body);
+      const r = await agent
+        .post('/api' + path)
+        .set(path === '/payments' ? { 'Idempotency-Key': crypto.randomUUID() } : {})
+        .send(body);
       expect(r.status, r.body.message).toBe(201);
       return r.body.id;
     };

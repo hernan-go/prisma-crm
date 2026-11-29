@@ -1,5 +1,7 @@
 # PRISMA CRM
 
+El alta manual de pagos requiere un cliente actualizado y una clave por intención. Ante una respuesta incierta, usá **Verificar registro** o **Cancelar intento de registro** con confirmación explícita. Cancelar el intento no elimina un pago confirmado; no descartes una referencia sin resolución del servidor. [Procedimiento de recuperación](docs/iterations/2026-11-n1-payment-idempotency.md).
+
 Administración interna de personas, inscripciones mensuales, talleres, pagos, gastos y eventos especiales. Aplicación React y API Express con MySQL. No usa PHP, microservicios ni Docker en producción.
 
 ## Estado y alcance

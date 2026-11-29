@@ -225,7 +225,10 @@ export function paymentTests(agent: any, password: string) {
       ['hernan', 'cash'],
       ['hernan', 'transfer'],
     ])('crea %s / %s', async (recipient, method) => {
-      const r = await agent.post('/api/payments').send({ ...base(), recipient, method });
+      const r = await agent
+        .post('/api/payments')
+        .set('Idempotency-Key', crypto.randomUUID())
+        .send({ ...base(), recipient, method });
       expect(r.status).toBe(201);
       payment = r.body.id;
       expect((await query('SELECT * FROM payments WHERE id=?', [payment]))[0]).toMatchObject({
@@ -249,7 +252,14 @@ export function paymentTests(agent: any, password: string) {
       'rechaza receptor %j sin escrituras',
       async (recipient) => {
         const before = await snapshot();
-        expect((await agent.post('/api/payments').send({ ...base(), recipient })).status).toBe(422);
+        expect(
+          (
+            await agent
+              .post('/api/payments')
+              .set('Idempotency-Key', crypto.randomUUID())
+              .send({ ...base(), recipient })
+          ).status,
+        ).toBe(422);
         expect(await snapshot()).toEqual(before);
       },
     );
@@ -337,7 +347,10 @@ export function paymentTests(agent: any, password: string) {
     it('período cerrado bloquea alta, edición y baja sin modificar movimientos', async () => {
       await agent.patch(`/api/periods/${period}/status`).send({ status: 'closed' });
       const before = await snapshot();
-      expect((await agent.post('/api/payments').send(base())).status).toBe(409);
+      expect(
+        (await agent.post('/api/payments').set('Idempotency-Key', crypto.randomUUID()).send(base()))
+          .status,
+      ).toBe(409);
       expect((await agent.put(`/api/payments/${payment}`).send(base())).status).toBe(409);
       expect((await agent.delete(`/api/payments/${payment}?period_id=${period}`)).status).toBe(409);
       expect((await commit([formRow()])).status).toBe(409);

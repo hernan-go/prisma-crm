@@ -1,5 +1,9 @@
 # PRISMA CRM — Decisiones de producto y arquitectura
 
+## Identidad del alta de pagos
+
+Una intención explícita tiene un UUID global por instalación. El registro conserva el propietario, el ID histórico del pago, la fecha y la huella versionada del comando validado. La versión 1 incluye persona, período, fecha, importe decimal a dos posiciones, medio, receptor y notas normalizadas. El registro permanece después de editar o borrar el pago, sin FK operativa ni vencimiento. Desde R3, las sesiones legacy vigentes comparten una única autoridad administrativa por instalación. Pueden recuperar, repetir y cancelar sus operaciones sin atribución personal. La propiedad individual sigue ligada a la identidad actualmente autorizada. R1 agrega cancelación permanente, sin ID ni huella financiera, con exclusión común al alta. Sin registro previo no se acredita propiedad histórica: la cancelación se atribuye al principal vigente. No hay descarte local de incertidumbre ni acceso por UUID sin autorización. [Límites y recuperación](iterations/2026-11-n1-payment-idempotency.md).
+
 ## PWA-4 — continuidad administrativa y recibos (25/11/2026)
 
 El propietario aprueba diseño V3 y flujo híbrido para recibos de cobro (issue #13,

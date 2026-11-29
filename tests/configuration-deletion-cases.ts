@@ -4,7 +4,7 @@ import request from 'supertest';
 import { createApp } from '../server/app.js';
 import { execute, query } from '../server/db.js';
 import * as database from '../server/db.js';
-import { testCredentials, memorySessions } from './auth-helper.js';
+import { testCredentials } from './auth-helper.js';
 import { cleanupPlan, applyCleanup } from '../server/qa-cleanup.js';
 
 // Registered in integration.test.ts, after its guarded schema setup.
@@ -40,7 +40,10 @@ export function configurationDeletionTests() {
         ),
       );
     const post = async (path: string, body: unknown) => {
-      const r = await agent.post(`/api${path}`).send(body);
+      const r = await agent
+        .post('/api' + path)
+        .set(path === '/payments' ? { 'Idempotency-Key': crypto.randomUUID() } : {})
+        .send(body);
       expect(r.status, r.body.message).toBe(201);
       return r.body.id as number;
     };
@@ -126,7 +129,7 @@ export function configurationDeletionTests() {
       credentials = await testCredentials();
     });
     beforeEach(async () => {
-      agent = request.agent(createApp({ ...credentials, store: memorySessions() }));
+      agent = request.agent(createApp(credentials));
       expect(
         (await agent.post('/api/auth/login').send({ password: credentials.password })).status,
       ).toBe(200);

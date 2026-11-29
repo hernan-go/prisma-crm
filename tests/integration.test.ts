@@ -188,7 +188,7 @@ describe.skipIf(!enabled)('Integración MySQL real: recorrido completo', () => {
       ).status,
     ).toBe(200);
     for (const method of ['transfer', 'cash']) {
-      const r = await agent.post('/api/payments').send({
+      const r = await agent.post('/api/payments').set('Idempotency-Key', crypto.randomUUID()).send({
         person_id: pid,
         period_id: period,
         date: '2026-10-01',
@@ -373,7 +373,7 @@ describe.skipIf(!enabled)('Integración MySQL real: recorrido completo', () => {
     ).toBe(409);
     expect(
       (
-        await agent.post('/api/payments').send({
+        await agent.post('/api/payments').set('Idempotency-Key', crypto.randomUUID()).send({
           person_id: p1,
           period_id: pr,
           date: '2027-02-01',
@@ -487,7 +487,7 @@ describe.skipIf(!enabled)('Integración MySQL real: recorrido completo', () => {
     ).body.id;
     await incorporateTestPerson(agent, person, pr);
     const pay = (
-      await agent.post('/api/payments').send({
+      await agent.post('/api/payments').set('Idempotency-Key', crypto.randomUUID()).send({
         person_id: person,
         period_id: pr,
         date: '2029-01-02',

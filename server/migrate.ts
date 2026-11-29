@@ -2,6 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pool } from './db.js';
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
+import { inspectPaymentSchema } from './payment-schema.js';
 import { preflight022 } from './migration-022.js';
 
 async function requireHistoricalExpensePeriods(c: PoolConnection) {
@@ -31,6 +32,8 @@ export async function migrate(through?: string) {
       .filter((x) => x.endsWith('.sql') && (!through || x <= through))
       .sort()) {
       const [found] = await c.execute('SELECT name FROM schema_migrations WHERE name=?', [name]);
+      if (name === '025.sql')
+        await inspectPaymentSchema(c, (found as RowDataPacket[]).length ? 'registered' : 'before');
       if ((found as any[]).length) continue;
       if (name === '023.sql') {
         const [baseline] = await c.execute<RowDataPacket[]>(
@@ -180,6 +183,7 @@ export async function migrate(through?: string) {
           await requireHistoricalExpensePeriods(c);
         await c.query(statement);
       }
+      if (name === '025.sql') await inspectPaymentSchema(c, 'created');
       try {
         await c.execute('INSERT INTO schema_migrations(name) VALUES (?)', [name]);
       } catch (error) {

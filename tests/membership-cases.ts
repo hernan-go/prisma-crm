@@ -136,7 +136,10 @@ export function membershipTests(agent: any, password: string) {
       enrollment: number;
     let serial = 0;
     const post = async (path: string, body: any) => {
-      const r = await agent.post('/api' + path).send(body);
+      const r = await agent
+        .post('/api' + path)
+        .set(path === '/payments' ? { 'Idempotency-Key': crypto.randomUUID() } : {})
+        .send(body);
       expect(r.status, r.body.message).toBe(201);
       return r.body.id;
     };
@@ -193,7 +196,7 @@ export function membershipTests(agent: any, password: string) {
       ).toBe(409);
       expect(
         (
-          await agent.post('/api/payments').send({
+          await agent.post('/api/payments').set('Idempotency-Key', crypto.randomUUID()).send({
             person_id: person,
             period_id: period,
             date: '2058-01-02',
@@ -591,7 +594,10 @@ export function membershipTests(agent: any, password: string) {
                 schedule_ids: [scheduleId],
               })
             : kind === 'payment'
-              ? agent.post('/api/payments').send(payBody(fresh, destination))
+              ? agent
+                  .post('/api/payments')
+                  .set('Idempotency-Key', crypto.randomUUID())
+                  .send(payBody(fresh, destination))
               : setDue(fresh, '0', destination);
         const [removed, written] = await Promise.all([remove(m, destination), write]);
         const success = kind === 'due' ? 200 : 201;

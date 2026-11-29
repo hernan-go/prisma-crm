@@ -1,5 +1,10 @@
 # PRISMA CRM — Roadmap
 
+## N1.1 — continuidad
+
+G1 está implementada, probada y aceptada técnicamente. Quedan pendientes commit, push, CI remota, integración, migración y despliegue. La integración posterior con recibos requiere comprobar ambos contratos financieros en conjunto. La QA de identidad individual en navegador se difiere hasta retomar Google OAuth. [Cierre técnico](iterations/2026-11-n1-payment-idempotency.md).
+
+
 ## Prioridad vigente — recibos de cobro, después de PWA-4 (25/11/2026)
 
 PWA-4 integrada y desplegada; [estado productivo y fuentes de evidencia](PROJECT_STATE.md).

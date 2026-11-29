@@ -1,5 +1,13 @@
 # PRISMA CRM — Migraciones productivas
 
+## Candidata 025 — alta y cancelación de intenciones de pago
+
+SG-2027 utiliza despliegue manual por ZIP según el último cierre operativo. Esta implementación no autoriza una migración ni una publicación. 024 (recibos) y 025 (altas) dependen de 023 y pueden registrarse en distinto orden. Preservar las fechas efectivas y el historial por nombre.
+
+En una futura ventana autorizada, verificar destino, motor, permisos, copia recuperable consistente de datos y operaciones, 001–023, checksum aprobado, inventario exacto y ausencia de parciales. Ejecutar manualmente solo el archivo autorizado con exclusividad. Verificar la tabla vacía InnoDB, las ocho columnas (`operation_id`, `owner_kind`, `owner_ref`, `status`, `canonical_version`, `request_hash`, `original_payment_id`, `resolved_at`), tipos, colación, PK de UUID, ausencia de FK y conservación de pagos, cuentas y saldos. Comprobar `payment_operation_terminal` con ENFORCED=YES y expresión exacta: confirmada requiere versión 1, SHA-256 hexadecimal minúsculo e ID positivo, todos no nulos; cancelada exige esos tres campos nulos. Confirmar que solo esos tres campos admiten NULL, timestamp sin actualización automática, estados sin expiración y unicidad global. Registrar el nombre exacto una vez después del postflight. Si hay estructura sin registro, registro incoherente o respuesta ambigua, detener y reconciliar. El runner salta por nombre y su límite interno incluye todas las pendientes anteriores al corte; no es un selector productivo de archivo.
+
+Activar cliente y servidor compatibles después del esquema. Para recuperar código anterior, suspender las altas manuales o mantener la versión que exige claves. Con recibos emitidos también se necesitan las guardas existentes. Conservar pagos y operaciones en el mismo punto de restauración y conciliar resultados que se hayan comunicado después de ese punto.
+
 Fuente operativa única y obligatoria para preparar y ejecutar migraciones productivas de PRISMA CRM. Fecha de consolidación: 18/11/2026. Este manual no autoriza escrituras ni acredita una ejecución por el hecho de describirla. Las migraciones SQL aplicadas son inmutables.
 
 Estado posterior informado: `023.sql` fue aplicada, verificada y registrada en
