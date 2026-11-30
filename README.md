@@ -1,4 +1,6 @@
-# PRISMA CRM
+# OBERON-SYSTEM
+
+OBERON-SYSTEM es el nombre vigente del producto. PRISMA identifica a la institución y se conserva en registros históricos. El repositorio público mantiene su nombre histórico mientras queda pendiente el renombrado. [hernan-go/prisma-crm](https://github.com/hernan-go/prisma-crm)
 
 El alta manual de pagos requiere un cliente actualizado y una clave por intención. Ante una respuesta incierta, usá **Verificar registro** o **Cancelar intento de registro** con confirmación explícita. Cancelar el intento no elimina un pago confirmado; no descartes una referencia sin resolución del servidor. [Procedimiento de recuperación](docs/iterations/2026-11-n1-payment-idempotency.md).
 
@@ -8,9 +10,11 @@ Administración interna de personas, inscripciones mensuales, talleres, pagos, g
 
 Implementa personas con archivo lógico y contacto de emergencia; períodos vacíos; actividades con días configurables; múltiples horarios; agenda filtrada; cuentas manuales, pagos divididos, deuda y saldo a favor; dashboard; Gastos Período con recurrentes e independencia mensual; Eventos Especiales; Estadísticas mensuales y anuales; Know-How empresarial con propuestas controladas; importador XLSX/CSV con mapeo, revisión, duplicados y transacciones.
 
-Incluye acceso administrativo individual mediante Google, identidades, roles y sesiones revocables, aceptado funcionalmente en producción el 13/11/2026 según el propietario. La contraseña compartida con hash scrypt se conserva como contingencia transitoria; no otorga acceso al módulo educativo administrativo. Incluye pago a facilitadores por actividad y período, con importe manual y movimientos parciales independientes. No incluye registro público, acceso educativo operativo de docentes o participantes, Inglés, inversiones generales ni copia automática de inscripciones.
+El acceso administrativo vigente usa una autoridad compartida temporal, aceptada por el propietario. El acceso compartido excluye el módulo educativo administrativo. Google OAuth administrativo queda diferido. El portal educativo sigue deshabilitado y la apertura de accesos externos tiene controles de seguridad propios. [Decisiones de acceso](docs/DECISIONS.md#vigencia-operativa-al-29112026)
 
-Documentación vigente: [estado operativo](docs/PROJECT_STATE.md), [arquitectura](docs/ARCHITECTURE.md), [prioridades](docs/ROADMAP.md) y [workflow](docs/WORKFLOW.md). Según el [cierre PWA-3A.3](docs/iterations/2026-11-pwa-3a-integration-readiness.md#pwa-3a3--cierre-productivo-informado-de-023-24112026), el propietario aplicó y verificó `023.sql` en producción el 24/11/2026; no corresponde repetirla. PWA-2B.1–2B.3 siguen en la rama candidata, sin integración, despliegue ni activación. CI #102 aprobó el SHA histórico `5a47432`, no el HEAD documental posterior. El próximo MVP educativo requiere clases, recursos y cuestionarios Multiple Choice utilizables por participantes autenticados; [alcance y brechas](docs/ROADMAP.md). El asesor empresarial consultivo utiliza un MCP privado, sin escritura económica autónoma.
+G1 está desplegada en SG-2027 con smoke de lectura aceptado. Sigue pendiente observar el primer cobro legítimo. N2 — Recibos es la próxima entrega funcional. [Estado operativo](docs/PROJECT_STATE.md) · [Prioridades](docs/ROADMAP.md)
+
+Incluye pagos parciales a facilitadores por actividad y período y un asesor empresarial consultivo mediante MCP privado, sin escritura económica autónoma. El alcance actual excluye registro público, acceso educativo operativo, Inglés, inversiones generales y copia automática de inscripciones. [Arquitectura](docs/ARCHITECTURE.md)
 
 Modelo de períodos y migración 005: [docs/MODELO-PERIODOS.md](docs/MODELO-PERIODOS.md).
 
@@ -152,40 +156,11 @@ Proceso definitivo:
 
 No se migran pagos históricos desde las casillas TRANS/EFECTIVO: no permiten reconstruir fechas ni importes por medio con suficiente certeza. Tampoco se infieren inscripciones desde fórmulas/vistas del libro. Cargar esos movimientos solo después de una conciliación humana. Los importes publicitarios originales con coma/punto y notas sobre crédito requieren revisión antes de cargarlos; el CRM conserva únicamente fecha, concepto, importe y notas, sin inventar contabilidad de créditos.
 
-## Preparación de despliegue en SiteGround GrowBig
+## Despliegue y recuperación
 
-Antes de preparar cambios de esquema, seguir [Migraciones productivas de PRISMA](docs/PRODUCTION_MIGRATIONS.md), fuente operativa única. Sus anexos registran los cierres productivos hasta 022. PWA-1B.1/1B.2 y PWA-1C ya fueron integradas y desplegadas según el estado operativo; PWA-2B.1–2B.3 siguen locales. Los parámetros siguientes conservan la preparación histórica inicial y no autorizan operaciones ni sustituyen la configuración vigente de [WORKFLOW §10](docs/WORKFLOW.md#10-deploy-productivo).
+La aplicación Express se ejecuta en SiteGround SG-2027 con Node 24 y npm. El propietario despliega manualmente desde GitHub `main` con CI aprobada. [Flujo de publicación](docs/WORKFLOW.md#10-deploy-productivo)
 
-**Corte histórico del 26/09/2026, anterior al despliegue:** no se había desplegado ni accedido al panel. La documentación oficial consultada entonces describía hasta 5 proyectos Node.js en GrowBig y gestión de MySQL, SSL y variables: [crear proyecto](https://www.siteground.com/es/kb/crear-proyecto-node-js), [gestionar proyecto](https://es.siteground.com/kb/gestionar-proyecto-node-js).
-
-Parámetros preparados:
-
-- Node **24 LTS**, npm, raíz del repositorio como directorio de trabajo.
-- Instalación: `npm ci --include=dev`.
-- Build: `npm run build`.
-- Arranque persistente requerido: `npm start` (`node dist/server/index.js`).
-- Puerto: `PORT` provisto por el hosting; fallback 3001. Host de producción: `0.0.0.0`.
-- Mantener `dist/server`, `dist/shared`, `dist/client`, `server/migrations`, package.json, lockfile y dependencias runtime. No publicar únicamente `dist/client` como sitio estático.
-- Crear MySQL UTF-8 y usuario exclusivo desde Site Tools; cargar DB_HOST, DB_PORT, DB_NAME, DB_USER y DB_PASSWORD. Configurar DB_SSL según el servidor, sin desactivar validación TLS.
-- Configurar NODE_ENV=production, APP_URL con el origen HTTPS exacto, ADMIN_PASSWORD_HASH y SESSION_SECRET. TRUST_PROXY debe reflejar la cantidad real de proxies confiables.
-- Generar secretos localmente con `npm run auth:configure -- --export`; copiar **solo hash y secreto** desde `private/auth.env` al panel privado. No copiar `.env` de desarrollo ni la base QA.
-- Seleccionar y autorizar el mecanismo de migración según [el procedimiento productivo](docs/PRODUCTION_MIGRATIONS.md#d-herramientas-admitidas). La presencia de `dist/server/migrate.js` no acredita destino, acceso ni seguridad de ejecución; no ejecutar seeds como parte implícita de una migración.
-
-**Limitación de la investigación inicial:** no se había verificado el mecanismo del preset para ejecutar Express como proceso persistente. La aplicación fue desplegada posteriormente; esa duda inicial no es un bloqueo vigente de hosting. Ante cambios operativos, confirmar configuración efectiva, arranque, empaquetado, acceso y topología proxy conforme al workflow.
-
-El login propio protege `/api`, incluidas importaciones, salud y configuración. Protected URLs puede añadirse como segunda barrera, sin reemplazar la autenticación de la aplicación. Probar HTTPS, cookie Secure, rechazo de API sin sesión, logout y backups en hosting antes de datos reales.
-
-Repositorio público: [hernan-go/prisma-crm](https://github.com/hernan-go/prisma-crm), rama `main` (visibilidad comprobada por API el 24/11/2026). El push a `main` dispara despliegue en SiteGround y corresponde manualmente al propietario, después de su revisión y aprobación.
-
-## Backups y restauración
-
-Usar los backups del hosting y verificar su disponibilidad/retención en la cuenta contratada. Antes de importar o migrar, exportar MySQL desde phpMyAdmin de SiteGround o con `mysqldump` (el proyecto no usa PHP; phpMyAdmin es solo una herramienta del hosting).
-
-```sh
-mysqldump --single-transaction --routines --triggers --no-tablespaces -h HOST -u USER -p DB_NAME > prisma-backup.sql
-```
-
-`-p` solicita la contraseña sin ponerla en el comando. Guardar exportaciones cifradas en almacenamiento restringido, fuera de Git y fuera del directorio público. Probar restauración en **otra base vacía** con `mysql -h HOST -u USER -p DB_DESTINO < prisma-backup.sql` y comprobar recuentos y saldos antes de reemplazar datos productivos. Pausar escrituras antes de una restauración. Acordar con administración frecuencia y retención; punto de partida diario y antes de cambios, sujeto al volumen real.
+El inventario de SQL aplicado y el procedimiento de cambios de esquema, respaldo y restauración están en [Migraciones productivas](docs/PRODUCTION_MIGRATIONS.md). Los pendientes de continuidad están en el [estado operativo](docs/PROJECT_STATE.md).
 
 ## Troubleshooting
 

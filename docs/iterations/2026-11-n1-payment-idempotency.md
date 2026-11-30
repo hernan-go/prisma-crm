@@ -1,6 +1,10 @@
 # N1.1 — Alta manual de pagos
 
-Candidata local acumulativa sobre `9701c0b7b5cead60429f2a147ef2bae3f26a52ff`, rama `codex/n1-payment-idempotency`. N1.1-IMP fue aprobada arquitectónicamente; R1 corrige H1–H4. ChatGPT aceptó R3 y la QA final de navegador. G1 está implementada, probada y aceptada técnicamente. Quedan pendientes commit, push, CI remota, integración, migración y despliegue.
+## Cierre productivo — 29/11/2026
+
+G1 fue aprobada, implementada y probada sobre `9701c0b7b5cead60429f2a147ef2bae3f26a52ff`. El propietario la integró por avance rápido desde `codex/n1-payment-idempotency` y desplegó `25acadc4081abd9734bc834566f0dc29e8ab7074` en SG-2027. El [estado operativo](../PROJECT_STATE.md#n11--g1-desplegada-en-sg-2027-29112026) reúne la evidencia de CI y despliegue. En CI, `verify` registró 1.073 unitarias aprobadas y 403 omitidas, y aprobaron los nueve jobs de integración MySQL.
+
+El propietario aceptó el smoke productivo de lectura. Queda pendiente observar el primer cobro legítimo. Los ensayos de escritura descritos abajo corresponden a QA aislada.
 
 ## Alcance y ejecución R1
 
@@ -25,7 +29,7 @@ Solo `PAYMENT_REJECTED` en el primer envío acredita rechazo concluyente; nunca 
 
 ## Migración y evidencia
 
-025 es candidata local no publicada ni aplicada en producción según el propietario y el estado documental comprobado el 29/11/2026; no se consultó producción. Se ajustó únicamente 025; no se creó 026. Ocho columnas, estado terminal explícito, datos de confirmación nullable solo para cancelación, CHECK obligatorio y aplicado. Ambos estados permanecen sin expiración. Preflight/postflight rechazan parciales y diferencias de tipos, nulabilidad, colación, claves o CHECK. Ver [procedimiento](../PRODUCTION_MIGRATIONS.md).
+025 fue aplicada y registrada en SG-2027. El inventario, la excepción de exclusividad y la preparación futura de 024 se rigen por [Migraciones productivas](../PRODUCTION_MIGRATIONS.md#estado-productivo-al-29112026). Durante R1 se ajustó únicamente 025. El DDL aplicado conserva el estado terminal, el CHECK obligatorio y la retención de ambos estados sin expiración.
 
 Ensayos R1 exclusivamente en MySQL 8.4.11 nuevo, loopback, directorios privados independientes, usuario limitado a un esquema `prisma_disposable_*`, UUID y marcador comprobados por las guardas existentes. Sin bases conservadas. 024 se lee de la copia privada con SHA-256 `A0D053E1C43BE985415BEC64069284472F1B88BDABA2AD34BCD633376CBA381C`; no se cambia R6.1 ni se integra su aplicación. Los servicios se apagan al terminar.
 
@@ -49,7 +53,7 @@ O2 conserva un aviso accesible fuera del modal cuando la resolución de la inten
 
 El propietario reemplazó la decisión de R2 para O1. Los dos operadores que usan la contraseña compartida constituyen la misma autoridad por instalación. El servidor asigna `legacy/shared-admin` a sus operaciones y revalida la sesión efectiva dentro de la transacción. Esta frontera permite recuperar desde una nueva sesión, repetir con la misma huella o cancelar bajo el lock existente. No se atribuyen intervenciones a personas concretas. Las identidades individuales mantienen su frontera separada, y el UUID sigue siendo una referencia que requiere autorización.
 
-025 conserva el DDL y sigue siendo candidata no publicada ni aplicada en producción según el estado documentado. Los registros sintéticos R1/R2 con propietario por sesión quedan como evidencia en su laboratorio original. R3 se valida en un destino descartable nuevo y no incorpora conversiones ni compatibilidad para esos registros. El acceso compartido implica que cualquiera de sus operadores autorizados puede resolver las operaciones legacy de la instalación.
+Durante R3, 025 conservó el DDL y permaneció en estado de candidata antes del cierre productivo del 29/11. Los registros sintéticos R1/R2 con propietario por sesión quedan como evidencia en su laboratorio original. R3 se valida en un destino descartable nuevo y no incorpora conversiones ni compatibilidad para esos registros. El acceso compartido implica que cualquiera de sus operadores autorizados puede resolver las operaciones legacy de la instalación.
 
 ## Cierre técnico R3 y QA final
 
@@ -73,4 +77,4 @@ R3 registró 12/12 pruebas MySQL focalizadas, 17/17 de cliente y 1.073 unitarias
 | Patch N1.1-R3 | `988490754AAE8A0C10A612E02F34773654473E84F6133E688377C966382BE56C` |
 | Migración 025 | `12131C7FD572B6D181842CE151B25D7D2F32F236B07831E0E61DFC5D73556F42` |
 
-G1 está implementada, probada y aceptada técnicamente. Commit, push, CI remota, integración, migración y despliegue pendientes.
+El cierre productivo posterior se documenta al inicio de esta iteración.

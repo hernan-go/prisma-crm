@@ -1,20 +1,20 @@
-# PRISMA CRM — Migraciones productivas
+# OBERON-SYSTEM — Migraciones productivas
 
-## Candidata 025 — alta y cancelación de intenciones de pago
+Fuente operativa para preparar y ejecutar migraciones productivas. Toda ejecución requiere autorización específica. El DDL aplicado es inmutable.
 
-SG-2027 utiliza despliegue manual por ZIP según el último cierre operativo. Esta implementación no autoriza una migración ni una publicación. 024 (recibos) y 025 (altas) dependen de 023 y pueden registrarse en distinto orden. Preservar las fechas efectivas y el historial por nombre.
+## Estado productivo al 29/11/2026
 
-En una futura ventana autorizada, verificar destino, motor, permisos, copia recuperable consistente de datos y operaciones, 001–023, checksum aprobado, inventario exacto y ausencia de parciales. Ejecutar manualmente solo el archivo autorizado con exclusividad. Verificar la tabla vacía InnoDB, las ocho columnas (`operation_id`, `owner_kind`, `owner_ref`, `status`, `canonical_version`, `request_hash`, `original_payment_id`, `resolved_at`), tipos, colación, PK de UUID, ausencia de FK y conservación de pagos, cuentas y saldos. Comprobar `payment_operation_terminal` con ENFORCED=YES y expresión exacta: confirmada requiere versión 1, SHA-256 hexadecimal minúsculo e ID positivo, todos no nulos; cancelada exige esos tres campos nulos. Confirmar que solo esos tres campos admiten NULL, timestamp sin actualización automática, estados sin expiración y unicidad global. Registrar el nombre exacto una vez después del postflight. Si hay estructura sin registro, registro incoherente o respuesta ambigua, detener y reconciliar. El runner salta por nombre y su límite interno incluye todas las pendientes anteriores al corte; no es un selector productivo de archivo.
+En SG-2027, el propietario acreditó `001.sql`–`023.sql` y `025.sql` aplicadas y registradas. `024.sql` (recibos) permanece pendiente. El historial conserva nombres y fechas efectivas. No repetir el DDL ni el registro de migraciones aplicadas.
 
-Activar cliente y servidor compatibles después del esquema. Para recuperar código anterior, suspender las altas manuales o mantener la versión que exige claves. Con recibos emitidos también se necesitan las guardas existentes. Conservar pagos y operaciones en el mismo punto de restauración y conciliar resultados que se hayan comunicado después de ese punto.
+### Cierre de 025 — alta y cancelación de intenciones de pago
 
-Fuente operativa única y obligatoria para preparar y ejecutar migraciones productivas de PRISMA CRM. Fecha de consolidación: 18/11/2026. Este manual no autoriza escrituras ni acredita una ejecución por el hecho de describirla. Las migraciones SQL aplicadas son inmutables.
+Se aplicó manualmente el DDL versionado de 025. El operador registró el nombre exacto una sola vez después de aceptar el postflight. Se verificaron la estructura InnoDB, la clave UUID, la restricción terminal y la conservación de la información financiera. [Evidencia de la versión](iterations/2026-11-n1-payment-idempotency.md#migración-y-evidencia)
 
-Estado posterior informado: `023.sql` fue aplicada, verificada y registrada en
-producción el 24/11/2026 por el propietario. Véase el
-[cierre PWA-3A.3](iterations/2026-11-pwa-3a-integration-readiness.md#pwa-3a3--cierre-productivo-informado-de-023-24112026)
-para evidencia y límite de restauración; no repetir DDL ni registro. Los
-procedimientos históricos inferiores no son un preflight pendiente de 023.
+Para 025, una migración aditiva, el propietario autorizó por excepción la suspensión de uso coordinada entre los operadores. Según su comprobación, no hubo escrituras durante la ventana. El bloqueo técnico completo quedó sin acreditar. La excepción se limita a 025. Las próximas migraciones, incluida 024, requieren su propia evaluación, mecanismo de exclusividad y autorización según el procedimiento general.
+
+### Preparación futura de 024
+
+El orden acreditado en producción es 023 → 025. Para una futura autorización de 024, comprobar compatibilidad con G1 y validar 023 → 025 → 024 con la candidata reconciliada en un entorno aislado. Validar el inventario y el DDL efectivo por nombre. El runner general incluye las pendientes anteriores al corte y resulta inadecuado como selector de un archivo productivo. Si ya se emitieron recibos, toda recuperación de código debe conservar las guardas financieras y contemplar las operaciones pendientes. [Recuperación](#código-y-db-son-recuperaciones-distintas)
 
 ## A. Alcance y responsabilidades
 
@@ -30,9 +30,9 @@ procedimientos históricos inferiores no son un preflight pendiente de 023.
 
 | Elemento     | Estado y acceso                                                                                                                                                                                                                                            |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hosting      | SiteGround GrowBig, informado por el propietario. Capacidades y permisos concretos se confirman para cada operación.                                                                                                                                       |
+| Hosting      | SiteGround SG-2027, acreditado por el propietario. Capacidades y permisos concretos se confirman para cada operación.                                                                                                                                       |
 | MySQL        | Site Tools → Site/MySQL → phpMyAdmin, según los rótulos vigentes. Seleccionar expresamente la base productiva identificada. El nombre y las credenciales no se publican aquí.                                                                              |
-| Aplicación   | Node.js con despliegue automático desde `main`, confirmado por el propietario. Node 24 y build `npm run build`; confirmar configuración efectiva antes de publicar. `npm start` ejecuta `node dist/server/index.js` según [package.json](../package.json). |
+| Aplicación   | Express, Node 24 y npm. La publicación se rige por [WORKFLOW §10](WORKFLOW.md#10-deploy-productivo). |
 | Terminal     | PowerShell puede invocar scripts Node locales; eso no determina ni protege el destino MySQL. Acceso remoto, TLS y permisos no se presuponen.                                                                                                               |
 | Servidor/SSH | Alternativa solo si su disponibilidad, permisos, artefacto y directorio de trabajo se acreditan. No hay aquí un acceso SSH operativo verificado.                                                                                                           |
 | Historial    | `schema_migrations(name, applied_at)`. Un registro no certifica por sí solo la estructura efectiva.                                                                                                                                                        |
@@ -105,7 +105,7 @@ Si phpMyAdmin cambia el contexto a `information_schema`, `DATABASE()` es NULL o 
 
 Identificar qué incluye la copia: DB, archivos persistentes y configuración necesaria para recuperar el servicio. Registrar acceso, integridad, retención, responsable y tiempos de restauración. Una copia existente o visible en el selector no demuestra una restauración efectiva. Si no se ensayó, declarar el límite y resolver expresamente ese riesgo antes de operar.
 
-Una copia previa no cubre operaciones posteriores. Ante recuperación completa, preservar el estado actual y definir conciliación/recuperación de esas operaciones antes de reemplazar la base; no restaurar indiscriminadamente. Los respaldos y evidencias sensibles permanecen fuera del repositorio público.
+Una copia previa no cubre operaciones posteriores. Ante recuperación completa, preservar el estado actual y definir conciliación/recuperación de esas operaciones antes de reemplazar la base; no restaurar indiscriminadamente. Guardar los respaldos cifrados en almacenamiento de acceso restringido y mantener respaldos y evidencias sensibles fuera del repositorio público. Verificar la restauración en un entorno aislado. El propietario aceptó temporalmente la excepción de cifrado del respaldo previo a G1. Su cifrado y la restauración aislada siguen pendientes según el [estado operativo](PROJECT_STATE.md).
 
 ### DDL y errores
 
@@ -123,7 +123,7 @@ Ante fallo, timeout o desconexión:
 
 ### Código y DB son recuperaciones distintas
 
-Volver a un build anterior no revierte el esquema. Si la migración es aditiva y compatible, conservarla al recuperar código. Un fallo de build no justifica restaurar toda la DB. Verificar antes que el build anterior sea recuperable; conservar los dos builds más recientes conforme a WORKFLOW §11. Cambios de autenticación, secretos, bootstrap o roles no son reparaciones implícitas de una migración.
+La recuperación de código mantiene el esquema aplicado. Verificar compatibilidad y contemplar las intenciones pendientes. Si se recupera una versión que elude el contrato de idempotencia de G1, mantener suspendidas las altas manuales afectadas hasta restablecer una versión compatible. Cuando existan recibos emitidos, aplicar la misma suspensión a las operaciones financieras cuyas guardas de recibos no respete la versión recuperada. Si se requiere recuperar una base, preservar pagos y operaciones en un mismo punto consistente y conciliar resultados posteriores. Un fallo de build no justifica restaurar toda la DB. Conservar los dos builds más recientes según [WORKFLOW §11](WORKFLOW.md#11-siteground--inodos). La capacidad de reactivación directa de un build conservado sigue sin acreditarse. Para recuperar código, seguir la política de revert y rebuild autorizados de esa sección. Cambios de autenticación, secretos, bootstrap o roles no son reparaciones implícitas de una migración.
 
 ## F. Evidencia histórica y límites
 

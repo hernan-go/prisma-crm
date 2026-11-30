@@ -1,11 +1,20 @@
-# PRISMA CRM — Roadmap
+# OBERON-SYSTEM — Roadmap
 
-## N1.1 — continuidad
+## Prioridad operativa al 29/11/2026
 
-G1 está implementada, probada y aceptada técnicamente. Quedan pendientes commit, push, CI remota, integración, migración y despliegue. La integración posterior con recibos requiere comprobar ambos contratos financieros en conjunto. La QA de identidad individual en navegador se difiere hasta retomar Google OAuth. [Cierre técnico](iterations/2026-11-n1-payment-idempotency.md).
+G1 está desplegada y el smoke de lectura fue aceptado. Se conserva el seguimiento del primer cobro legítimo y de N1.2 — continuidad operativa. N1.3 — seguridad de acceso administrativo sigue parcialmente pendiente. El propietario difirió Google OAuth administrativo. Quedan pendientes la QA de identidad individual en navegador y los controles de seguridad aún sin acreditar. Estos pendientes se evalúan según el alcance afectado y no bloquean de forma general el desarrollo de N2. [Estado y pendientes](PROJECT_STATE.md#n11--g1-desplegada-en-sg-2027-29112026)
 
+## N2 — Recibos
 
-## Prioridad vigente — recibos de cobro, después de PWA-4 (25/11/2026)
+Próxima entrega funcional prioritaria. El diseño PWA-5A fue aprobado. N2 comprende PWA-5B y PWA-5C como entrega integral según las [decisiones aprobadas](DECISIONS.md#oberon-codex-01--decisiones-aprobadas). R6.1 queda preservada como candidata local. La reconciliación con G1 y la aceptación integrada de recibos quedan pendientes. La [issue #13](https://github.com/hernan-go/prisma-crm/issues/13) reúne el alcance funcional.
+
+Para una intervención posterior se deberá usar la rama y el worktree independientes de D2, conservar G1 y R6.1, y validar el flujo financiero completo, incluido el recorrido de esquema productivo aplicable. PWA de facilitadores y participantes mantienen sus controles de apertura independientes. [Migraciones productivas](PRODUCTION_MIGRATIONS.md#estado-productivo-al-29112026) · [Decisiones de acceso](DECISIONS.md#vigencia-operativa-al-29112026)
+
+## N3 — Normalización de repositorio y CI/CD
+
+Parcialmente cumplida. Ya operan la vinculación GitHub–SiteGround, CI y despliegue manual controlado. Quedan pendientes el renombrado del repositorio a `oberon-system`, la normalización de referencias y del entorno de trabajo, y la protección de `main`. La transición del vínculo con SiteGround deberá planificarse en esa intervención. [Issue #16](https://github.com/hernan-go/prisma-crm/issues/16)
+
+## Antecedente — secuencia de recibos después de PWA-4 (25/11/2026)
 
 PWA-4 integrada y desplegada; [estado productivo y fuentes de evidencia](PROJECT_STATE.md).
 Issue [#12](https://github.com/hernan-go/prisma-crm/issues/12) completada;

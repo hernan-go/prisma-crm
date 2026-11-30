@@ -1,4 +1,4 @@
-# PRISMA CRM — Workflow de desarrollo
+# OBERON-SYSTEM — Workflow de desarrollo
 
 ## Objetivo
 
@@ -117,7 +117,7 @@ La preparación externa a los tests debe:
 
 La guarda rechaza nombres protegidos (también mayúsculas) y nombres fuera del prefijo descartable; exige autorización y acreditación completas. Cada adquisición comprueba DATABASE(), @@server_uuid y el marcador en esa misma conexión antes de entregarla al código que escribe. No cachea autorizaciones entre adquisiciones. Tabla ausente, permisos insuficientes o falta de coincidencia exacta abortan; nunca crea el marcador ni repara la acreditación. Un error destruye esa conexión. Previene errores operativos; no es una barrera frente a código malicioso con credenciales MySQL privilegiadas.
 
-La configuración local de CI tiene dos fases: primero `verify` ejecuta lint, build y `npm run test:unit` sin MySQL. Solo después de su éxito, `integrations` ejecuta una matriz de ocho suites con `max-parallel: 1` y `fail-fast: false`. PWA-2B.2 agregó education-db como octava; esta matriz aprobó en [Actions #102](https://github.com/hernan-go/prisma-crm/actions/runs/45332985401) para `5a47432fe48ca19acf36acb54257b58005a8cf92` el 24/11/2026. Cada entrada recibe un **servicio MySQL nuevo**, con su propio esquema, usuario, UUID y marcador. No se comparte el estado de una entrada con otra. GitHub no garantiza el orden entre entradas de la matriz y el procedimiento no depende de él.
+La configuración local de CI tiene dos fases: primero `verify` ejecuta lint, build y `npm run test:unit` sin MySQL. Solo después de su éxito, `integrations` ejecuta una matriz de nueve suites con `max-parallel: 1` y `fail-fast: false`. PWA-2B.2 agregó education-db como octava y G1 incorporó payment-creation-db como novena. Las ocho suites históricas aprobaron en [Actions #102](https://github.com/hernan-go/prisma-crm/actions/runs/45332985401) para `5a47432fe48ca19acf36acb54257b58005a8cf92` el 24/11/2026. Cada entrada recibe un **servicio MySQL nuevo**, con su propio esquema, usuario, UUID y marcador. No se comparte el estado de una entrada con otra. GitHub no garantiza el orden entre entradas de la matriz y el procedimiento no depende de él.
 
 | Suite                        | Baseline propio sobre el esquema nuevo acreditado                                                                                                                                                                    |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -128,17 +128,16 @@ La configuración local de CI tiene dos fases: primero `verify` ejecuta lint, bu
 | oidc-db.test.ts              | Su beforeAll prepara 001–018 y luego prueba 019                                                                                                                                                                      |
 | binding-b2-db.test.ts        | Su beforeAll prepara 001–019; exige institución vacía                                                                                                                                                                |
 | portal-db.test.ts            | Exige solo marcador; prepara 001–020, prueba DDL parcial de 021, aplica 021 y crea su piloto exclusivamente sintético. Incluye casos focalizados 022 de reparación UUID/auditoría sobre ese mismo fixture acreditado |
+| payment-creation-db.test.ts  | Solo marcador y servicio independiente. Valida 025 y el alta manual de pagos. |
 | education-db.test.ts         | Exige solo marcador; prepara 001–022, prueba preflight parcial/replay de 023 y servicios educativos más API administrativa sobre personas, identidades y actividades sintéticas; sin estado heredado de otra suite   |
 
 Cada entrada invoca exactamente un archivo con `npx vitest run --no-file-parallelism --hookTimeout=30000 "${{ matrix.suite }}"`. El hookTimeout admite la preparación desde cero. Para una ejecución manual autorizada, usar ese comando sustituyendo la expresión de GitHub por una única ruta de la tabla y configurar `RUN_DB_TESTS=true` junto a la acreditación. Cada suite requiere un entorno temporal nuevo e independiente preparado según esta sección; no ejecutar la siguiente sobre el estado dejado por la anterior. No usar `npm test` general con RUN_DB_TESTS habilitado sobre un esquema compartido.
 
 Ejecutar bootstrap en procesos secuenciales, solo con institución vacía sintética. No activar conjuntamente suites que resetean esquema o esperan otra línea base. Las flags RUN_KNOWLEDGE_DB_TESTS, RUN_KNOWLEDGE_PROPOSALS_DB_TESTS, RUN_RECURRING_DB_TESTS, RUN_RECURRING_PERIOD_DB_TESTS, RUN_RECURRING_MIGRATION_REPLAY_TESTS, RUN_RECURRING_REMOVAL_DB_TESTS, RUN_EVENT_DB_TESTS, RUN_EVENT_MIGRATION_QA, RUN_STATISTICS_DB_TESTS, RUN_AI_KNOWLEDGE_DB_TESTS y RUN_AI_READ_DB_TESTS no sustituyen la acreditación. Preparar su baseline según la suite: Eventos de migraciones exige solo el marcador; otras requieren migraciones previas. No reutilizar una base parcialmente modificada entre escenarios incompatibles. Cerrar el terminal temporal al finalizar para no conservar flags ni autorización.
 
-`payment-creation-db.test.ts` recibe un noveno servicio independiente, solo con marcador. Valida 025 y el alta manual de pagos.
-
 ### CI efímero y herramientas manuales
 
-GitHub Actions usa exclusivamente un servicio MySQL 8.4 nuevo por entrada de matriz, esquema prisma_disposable_ci y usuario prisma_ci limitado a ese esquema. El nombre se repite en instancias independientes; no identifica una base compartida entre suites. Un paso docker exec sobre el ID de cada servicio crea el marcador, genera un token nuevo y entrega UUID/token/autorización al job antes de su única suite. CI=true y GITHUB_ACTIONS=true no autorizan nada. En el corte anterior se conservaron seis suites MySQL y se agregó portal-db.test.ts como séptima, además de las pruebas sin DB; las suites optativas mantuvieron sus flags anteriores. Las 17 integraciones portal pasaron localmente en MySQL 8.4.11 descartable acreditado. La configuración de siete suites fue verificada remotamente en Actions #80 sobre `3d740218e4ed99156daa06438547223062c09eba`, con ocho jobs exitosos, consultados nuevamente el 18/11/2026 sin relanzarlos. Esa CI histórica no se atribuye a commits posteriores ni acredita un despliegue. La matriz vigente de ocho suites y su CI #102 constan arriba.
+GitHub Actions usa exclusivamente un servicio MySQL 8.4 nuevo por entrada de matriz, esquema prisma_disposable_ci y usuario prisma_ci limitado a ese esquema. El nombre se repite en instancias independientes; no identifica una base compartida entre suites. Un paso docker exec sobre el ID de cada servicio crea el marcador, genera un token nuevo y entrega UUID/token/autorización al job antes de su única suite. CI=true y GITHUB_ACTIONS=true no autorizan nada. En el corte anterior se conservaron seis suites MySQL y se agregó portal-db.test.ts como séptima, además de las pruebas sin DB; las suites optativas mantuvieron sus flags anteriores. Las 17 integraciones portal pasaron localmente en MySQL 8.4.11 descartable acreditado. La configuración de siete suites fue verificada remotamente en Actions #80 sobre `3d740218e4ed99156daa06438547223062c09eba`, con ocho jobs exitosos, consultados nuevamente el 18/11/2026 sin relanzarlos. Esa CI histórica no se atribuye a commits posteriores ni acredita un despliegue. Los resultados de la CI vigente de nueve suites están en el [cierre de G1](PROJECT_STATE.md#n11--g1-desplegada-en-sg-2027-29112026).
 
 `qa:cleanup --apply` y `applyCleanup` exigen la misma acreditación, además de plan revisado, confirmación de DB y huellas previas. Generar planes sigue sin borrar. `setup-local-db.ts` está retirado: aborta antes de conectarse y no rota usuarios ni crea bases. `db:migrate` sigue siendo una herramienta manual de migración controlada, no una autorización para tests ni para reinicializar bases; dentro de Vitest está cubierta por la guarda. `db:seed` no escribe datos. No ejecutar SQL de respaldos ni restauraciones como preparación sobre las bases conservadas.
 
@@ -311,27 +310,18 @@ Nunca hacer por defecto:
 
 ## 10. Deploy productivo
 
-El propietario realiza manualmente el push definitivo. Antes de push a `main`:
+SiteGround SG-2027 está vinculado a GitHub `main`. El propietario integra y despliega manualmente desde esa rama tras confirmar la CI aprobada del SHA exacto en `main`. Mantener pausado el autodeploy y reconfirmar el estado **PAUSADO** antes de la próxima integración. Rehabilitarlo requiere un control efectivo que impida desplegar sin CI aprobada y una decisión expresa. [Última evidencia](PROJECT_STATE.md)
 
-- working tree limpio;
-- tests OK;
-- prueba manual local OK;
-- DB productiva preparada si corresponde;
-- backup realizado si hay migración;
-- aprobación explícita.
-
-Después de push:
-
-- consultar por separado GitHub Actions y el build SiteGround del SHA publicado;
-- acreditar el despliegue por SHA, estado COMPLETADO y código de salida 0;
-- `Ctrl + F5`;
-- smoke test productivo proporcional al cambio;
-- verificar datos sensibles de la iteración.
+1. Aislar el cambio y revisar alcance, validaciones según riesgo, compatibilidad y recuperación.
+2. Con autorización, el propietario publica la rama candidata y confirma su CI. Luego integra en `main` y confirma la CI del SHA integrado.
+3. Resolver preflight y migraciones selectivas cuando correspondan, con autorización independiente y el [procedimiento de esquema](PRODUCTION_MIGRATIONS.md).
+4. El propietario selecciona **Guardar y desplegar** en el proyecto existente y acredita el SHA, el estado COMPLETADO y la salida 0.
+5. Ejecutar el smoke proporcional al cambio, registrar alcance y resultado, y actualizar el estado documental. La validación de escritura se acredita por separado.
 
 ### Comportamiento comprobado — PWA-1B.1, 18/11/2026
 
 Las consultas Git/Actions y las comprobaciones del propietario en SiteGround y
-el CRM acreditaron lo siguiente para la configuración vigente:
+el CRM acreditaron lo siguiente para la configuración histórica de ese corte:
 
 - SiteGround está vinculado a `main`; los pushes de otras ramas no provocaron
   despliegues. Un commit o merge exclusivamente local no inicia builds productivos.
@@ -361,19 +351,13 @@ Clasificar por el impacto real; un diff pequeño de autenticación o dinero pued
 ser crítico. Conservar evidencia válida y evitar repetir pruebas ya aprobadas
 cuando no cambió el contenido ni apareció un riesgo nuevo.
 
-| Tipo de cambio                                                                | Controles previos y posteriores                                                                                                                                                                                                                                                                                                                                            |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Menor: documentación o presentación acotada sin lógica sensible               | Revisar diff y alcance; comprobar Markdown o presentación según corresponda. Publicar con aprobación por el flujo normal, sin pausa ni rama de validación adicional por defecto. Consultar CI generada automáticamente, SHA/build y una comprobación breve acorde al cambio.                                                                                               |
-| Funcional: comportamiento de aplicación sin impacto crítico identificado      | Validaciones pertinentes de sección 5 y recorrido afectado antes de publicar; revisar CI disponible, compatibilidad y vía de recuperación. Tras el push aprobado, comprobar CI, SHA/build y smoke del recorrido afectado y acceso administrativo.                                                                                                                          |
-| Crítico: autenticación, autorización, dinero, esquema o recuperación compleja | Acordar ventana, responsables, recuperación y evidencia requerida antes de publicar. Justificar si se necesita pausar despliegues o validar el merge exacto en una rama temporal. Ante pausa, definir cómo se iniciará después el build del SHA aprobado. Comprobar CI pertinente antes de activar la publicación y realizar smoke focalizado en los invariantes críticos. |
+| Tipo de cambio | Controles específicos |
+| --- | --- |
+| Documentación o presentación acotada | Revisar diff, alcance y presentación según corresponda. Usar el flujo de aprobación y CI aplicable a la publicación. |
+| Cambio funcional | Ejecutar validaciones pertinentes de la sección 5 y smoke del recorrido afectado. Revisar compatibilidad y recuperación. |
+| Autenticación, autorización, dinero, esquema o recuperación compleja | Acordar ventana, responsables y evidencia. Validar invariantes críticos y definir cómo recuperar código y datos antes de desplegar. |
 
-No establecer pausas, ramas temporales de validación ni verificaciones adicionales
-como requisitos universales. Usarlas solo cuando resuelvan un riesgo identificado,
-con autorización y alcance concretos. La CI automática posterior al push no es
-una barrera preventiva de SiteGround. Ante fallos o resultados ambiguos, detener
-publicaciones adicionales y diagnosticar; no encadenar despliegues por ensayo.
-Para cualquier cambio de esquema, seguir el procedimiento único de
-[migraciones productivas](PRODUCTION_MIGRATIONS.md); esta clasificación no lo sustituye.
+Ante un fallo o resultado ambiguo, detener publicaciones adicionales y diagnosticar. La CI automática y el hosting son mecanismos independientes. Las operaciones de esquema se rigen por [migraciones productivas](PRODUCTION_MIGRATIONS.md).
 
 ## 11. SiteGround / inodos
 
@@ -383,8 +367,8 @@ reproducibilidad exacta ni capacidad de cambiar el proceso interno sin evidencia
 
 Política operativa acordada:
 
-- conservar los 2 builds más recientes;
-- si hace falta controlar inodos, borrar el tercero más antiguo al generar uno nuevo.
+- Tras aceptar un despliegue, conservar el build vigente y el inmediatamente anterior. Para controlar inodos, retirar builds más antiguos desde los registros de Node.js de SiteGround.
+- La recuperación de código requiere un revert y rebuild autorizados, con comprobación de compatibilidad y tratamiento de intenciones pendientes. [Recuperación de esquema y datos](PRODUCTION_MIGRATIONS.md#código-y-db-son-recuperaciones-distintas)
 
 ## 12. Cierre de iteración
 
@@ -408,7 +392,7 @@ Este control aplica cuando una iteración incorpora o modifica herramientas MCP.
 4. **Despliegue:** registrar versión, ID y estado `succeeded`. Verificar que herramientas previas y nuevas estén definidas, sin efectuar escrituras de negocio como smoke test. **Paso explícito adicional: Configuración → Complementos → PRISMA — Análisis de Gestión → Administrar aplicación → Actualizar herramientas.** Si ChatGPT aún ofrece el catálogo anterior, actualizar herramientas y abrir una conversación nueva antes de diagnosticar una falla del Worker; no desplegar otra vez por ese síntoma aislado.
 5. **Validación funcional:** utilizar la herramienta MCP nueva y consultas reales de solo lectura. Distinguir respuesta válida con lista vacía/cero de herramienta ausente, `401`, error de transporte o contrato. Para Eventos, ausencia de registros no prueba un fallo ni autoriza inventar eventos.
 6. **Recuperación:** si el nuevo Worker está publicado y falla críticamente, evaluar redesplegar la versión anterior _verificada_ del mismo Site, con autorización. Esto usa el entorno vigente; no revierte migraciones ni datos CRM. Registrar si la recuperación fue solamente identificada o efectivamente ensayada.
-7. **Cierre:** completar matriz de estados y límites, actualizar `PROJECT_STATE.md` y documento de iteración, y ajustar `ROADMAP.md` si corresponde. El cierre documental en `main` requiere revisión/acción expresa del propietario porque el push de CRM a `main` desencadena SiteGround, incluso para cambios solo Markdown.
+7. **Cierre:** completar matriz de estados y límites, actualizar `PROJECT_STATE.md` y documento de iteración, y ajustar `ROADMAP.md` si corresponde. El cierre documental en `main` requiere revisión y acción expresa del propietario. Cualquier despliegue sigue el flujo de la sección 10.
 
 Referencia de 10.2: Site privado versión 6, despliegue verificado como `succeeded`, quinta herramienta visible después de «Actualizar herramientas»; consulta `2026-11` exitosa sin eventos.
 

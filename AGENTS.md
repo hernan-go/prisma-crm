@@ -1,6 +1,6 @@
-# PRISMA CRM — Agent Guide
+# OBERON-SYSTEM — Agent Guide
 
-Este archivo es el punto de entrada para cualquier agente que trabaje sobre PRISMA CRM. Debe mantenerse corto. Los detalles viven en `docs/`.
+Este archivo es el punto de entrada para cualquier agente que trabaje sobre OBERON-SYSTEM. Debe mantenerse corto. Los detalles viven en `docs/`.
 
 ## 1. Lectura obligatoria antes de editar
 
@@ -19,8 +19,7 @@ Leer además cuando corresponda:
 
 ## 2. Reglas críticas
 
-- `main` es la rama productiva y su push dispara deploy en SiteGround.
-- Los pushes son manuales del propietario después de su revisión y aprobación. Codex no hace push ni merge a `main`.
+- `main` es la rama productiva. El propietario controla la integración, el push y el despliegue manual posterior a CI aprobada. [WORKFLOW §10](docs/WORKFLOW.md#10-deploy-productivo)
 - Nunca hacer `force push`, rebase destructivo, reset destructivo ni cambios de configuración Git.
 - Codex ejecuta autónomamente las tareas técnicas aprobadas; los checkpoints son internos. El propietario conserva staging, commits, push, integración y despliegue; cualquier excepción Git exige autorización expresa. Conventional Commits solo en inglés.
 - El propietario levanta la aplicación y Codex reutiliza ese entorno. Procedimientos: `docs/WORKFLOW.md`, secciones 7 y 9.
@@ -38,9 +37,8 @@ Las cuatro bases locales y producción quedan excluidas de pruebas destructivas.
 
 ## 4. Migraciones
 
-- Antecedente de 10.1/10.2: migraciones productivas `001.sql` a `016.sql`. El estado posterior informado por el propietario y el procedimiento obligatorio están en [PRODUCTION_MIGRATIONS](docs/PRODUCTION_MIGRATIONS.md); no deducir el esquema actual de este corte histórico. Codex no realizó una nueva comprobación productiva independiente.
-- Las migraciones aplicadas son inmutables.
-- `009.sql` implementa receptor independiente de medio; `010–011` implementan Gastos Recurrentes e independencia mensual. Aplicadas en `prisma_test`, `prisma_dev` y producción. Iteración 8 publicada en `51e247e`, con build y smoke productivos aprobados por el propietario. Los ensayos históricos en `prisma_test` no autorizan nuevas pruebas destructivas; ver WORKFLOW §6. 012 implementa Know-How y 013 propuestas; ambas publicadas, también aplicadas en prisma_dev según el propietario. prisma_demo pendiente de migración/revalidación de 013. `014–016` implementan Eventos Especiales y están aplicadas/verificadas en producción según el cierre de 10.2. Antes de numerar una migración nueva, consultar `server/migrations/` y el estado vigente; no deducir la próxima numeración de antecedentes históricos.
+- El [inventario productivo y su procedimiento](docs/PRODUCTION_MIGRATIONS.md) rigen la preparación de cualquier migración. El DDL aplicado es inmutable.
+- Antes de numerar una migración nueva, consultar `server/migrations/` y el inventario vigente. Las numeraciones de cortes históricos son antecedentes.
 - Dinero: `DECIMAL(12,2)`, nunca `FLOAT`.
 
 ## 5. Períodos

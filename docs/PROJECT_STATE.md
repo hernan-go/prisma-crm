@@ -1,10 +1,19 @@
-# PRISMA CRM — Estado actual
+# OBERON-SYSTEM — Estado actual
 
-## N1.1 — G1 aceptada técnicamente
+## N1.1 — G1 desplegada en SG-2027 (29/11/2026)
 
-Alta idempotente de pagos implementada y probada sobre PWA-4. ChatGPT aceptó R3 y la QA final de navegador. O1 queda cerrado con autoridad legacy compartida por instalación y O2 con avisos terminales accesibles y retorno de foco. La QA de identidad individual en navegador queda diferida hasta retomar Google OAuth. [Resultados y límites](iterations/2026-11-n1-payment-idempotency.md).
+G1 fue aprobada, implementada y probada. El propietario la integró por avance rápido en GitHub `main` en `25acadc4081abd9734bc834566f0dc29e8ab7074`, sobre `9701c0b7b5cead60429f2a147ef2bae3f26a52ff`. Para ese SHA se acreditaron 10/10 jobs en [CI de rama](https://github.com/hernan-go/prisma-crm/actions/runs/46311416943) mediante captura y 10/10 en [CI de main](https://github.com/hernan-go/prisma-crm/actions/runs/46324025242) mediante consulta directa de GPT.
 
-Pendientes: commit, push, CI remota, integración, migración y despliegue.
+El propietario acreditó el despliegue manual de ese SHA en SG-2027 el 29/11, con estado **COMPLETADO**, salida 0 y smoke de lectura aceptado. La primera alta productiva legítima queda pendiente de observación. [Cierre de iteración](iterations/2026-11-n1-payment-idempotency.md)
+
+- **Esquema productivo.** Consultá el [inventario de migraciones](PRODUCTION_MIGRATIONS.md#estado-productivo-al-29112026).
+- **Publicación.** La pausa del autodeploy se acreditó antes del último despliegue. Falta reconfirmarla antes de la próxima integración. [Flujo vigente](WORKFLOW.md#10-deploy-productivo)
+- **Continuidad.** Pendientes el modo mantenimiento o solo lectura con drenaje, el cifrado de respaldos y la verificación de restauración en un entorno aislado. [Procedimiento de respaldo y ventana](PRODUCTION_MIGRATIONS.md#respaldo-y-ventana)
+- **N1.3 — seguridad de acceso administrativo.** Parcialmente pendiente. Sigue vigente el modelo administrativo compartido temporal y Google OAuth administrativo queda diferido. Quedan pendientes la QA de identidad individual en navegador y los controles de seguridad aún sin acreditar. El portal sigue deshabilitado y se mantienen los controles separados para aperturas externas y PWA. Estos pendientes no bloquean de forma general el desarrollo de N2. [Decisiones vigentes](DECISIONS.md#vigencia-operativa-al-29112026)
+- **Recibos.** R6.1 permanece preservada en el checkpoint local `dcf2fb87a1a105b4383a19848757d81d89b9a0a1`, sin integración ni despliegue. [N2](ROADMAP.md#n2--recibos)
+- **N3.** Vinculación GitHub–SiteGround, CI y publicación controlada acreditadas. Pendientes de normalización, renombrado y protección de `main` en el [roadmap](ROADMAP.md#n3--normalización-de-repositorio-y-cicd).
+
+Los cortes siguientes son históricos. Los SHA anteriores, las configuraciones de hosting y las afirmaciones de alcance local corresponden a sus fechas.
 
 ## PWA-4 — cierre productivo acreditado (25/11/2026)
 
@@ -30,9 +39,8 @@ verificada por GPT según el informe del propietario; no es una verificación nu
 de Codex. [#13](https://github.com/hernan-go/prisma-crm/issues/13) abierta, diseño V3
 y flujo híbrido aprobados. Ampliación de cuentas administrativas descartada.
 
-Siguiente desarrollo: PWA-5A recibos de cobro → PWA-5B visual V3/Cobros → PWA-5C
-exportación/entrega manual por WhatsApp/aceptación/despliegue → PWA-6 facilitadores
-→ PWA-7 participantes. [Orden y alcance](ROADMAP.md) · [Informe PWA-4 y límites de QA](iterations/2026-11-pwa-4.md).
+La secuencia prevista en ese corte quedó actualizada en [N2 — Recibos](ROADMAP.md#n2--recibos).
+
 La aprobación productiva no certifica accesibilidad integral ni resuelve las
 observaciones históricas de QA; zoom exacto 200 % no acreditado por Codex.
 Los apartados inferiores son antecedentes: sus pendientes de integración y despliegue

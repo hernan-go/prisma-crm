@@ -1,4 +1,26 @@
-# PRISMA CRM — Decisiones de producto y arquitectura
+# OBERON-SYSTEM — Decisiones de producto y arquitectura
+
+## Vigencia operativa al 29/11/2026
+
+- **Administración.** El propietario acepta temporalmente la autoridad administrativa compartida por instalación. En G1, el servidor determina y revalida la autoridad efectiva para las operaciones de alta de pagos, sin atribución a una persona. El acceso compartido no otorga acceso al módulo educativo administrativo. Google OAuth administrativo queda diferido. La aceptación de Google Login del 13/11 conserva su alcance histórico.
+- **Apertura.** Habilitar acceso a terceros y activar la PWA requieren evaluaciones y aprobaciones de seguridad independientes. El portal educativo permanece deshabilitado. El despliegue de G1 y la aprobación de N2 no habilitan ninguna apertura.
+- **Git y producción.** D001 se conserva como antecedente. Rige el [workflow de Git y despliegue](WORKFLOW.md#9-git) con integración y publicación bajo control del propietario. El push a `main` y el despliegue manual posterior a CI son pasos separados.
+- **Migraciones.** Sigue vigente la inmutabilidad de D002. Su numeración e indicaciones de pruebas en bases conservadas corresponden al corte histórico. Rigen el [inventario y procedimiento productivo](PRODUCTION_MIGRATIONS.md) y la [validación DB aislada](WORKFLOW.md#6-tests-db).
+
+## OBERON-CODEX-01 — decisiones aprobadas
+
+Estas decisiones registran la aprobación del propietario. D1 define el alcance de esta intervención documental. D2–D6 corresponden a N2 y quedan pendientes de implementación en esa entrega.
+
+| Decisión | Alcance aprobado |
+| --- | --- |
+| D1 | Cierre documental independiente de N1.1. |
+| D2 | Rama y worktree independientes para N2. |
+| D3 | Persistencia del motivo de corrección financiera en la misma transacción que la corrección. |
+| D4 | Autoridad administrativa compartida determinada y revalidada por el servidor, sin atribución personal ficticia. |
+| D5 | Recuperación persistente mediante referencias opacas, sin guardar payload, PII ni secretos en almacenamiento persistente del navegador. |
+| D6 | Entrega funcional integral de recibos PWA-5B + PWA-5C. |
+
+D4 se limita a las correcciones financieras de N2. Su implementación sigue pendiente y su aprobación no amplía otros permisos. El contrato de G1 ya está vigente.
 
 ## Identidad del alta de pagos
 

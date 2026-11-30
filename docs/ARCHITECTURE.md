@@ -1,8 +1,14 @@
-# PRISMA CRM — Arquitectura
+# OBERON-SYSTEM — Arquitectura
 
 ## Alta manual de pagos
 
 `POST /api/payments` requiere un único `Idempotency-Key` UUID. Responde 201 al crear y 200 al recuperar `{id}`. El middleware vincula el método de acceso efectivo y la transacción revalida su sesión bajo lock. El orden es lock de personas, autoridad individual (institución, usuario, roles, vínculo, sesión) o fila de sesión legacy, operación y finalmente validaciones financieras. El alta, la cuenta necesaria y el registro se confirman juntos. `GET /api/payments/creation-status` recibe el mismo encabezado y devuelve un estado privado sin caché. El importador comparte la primitiva financiera y mantiene su transacción por lote. `POST /api/payments/creation-cancellation` con `{cancel:true}` usa la misma exclusión y autoridad para conservar una confirmación o registrar cancelación terminal. La clave cancelada bloquea altas posteriores; no modifica pagos existentes. Consulta y resolución devuelven estados privados sin caché. R3 registra el propietario legacy como el par del servidor `legacy/shared-admin` dentro de la base de la instalación. El hash de sesión sigue siendo independiente y se revalida bajo lock. Las operaciones individuales conservan su propio tipo y propietario. [Contrato y límites de propiedad](iterations/2026-11-n1-payment-idempotency.md).
+
+G1 está desplegada. El estado de la autoridad administrativa compartida, el OAuth diferido y los controles de apertura se rigen por las [decisiones vigentes](DECISIONS.md#vigencia-operativa-al-29112026).
+
+## Identidad del producto
+
+OBERON-SYSTEM es el nombre vigente del producto. PRISMA identifica a la institución y permanece en sus documentos históricos y contratos que la referencian. El renombrado técnico del repositorio pertenece a [N3](ROADMAP.md#n3--normalización-de-repositorio-y-cicd).
 
 ## PWA-3B.3 — ubicación administrativa actual (25/11/2026)
 
