@@ -346,12 +346,6 @@ main.administrative-page .people-table :is(th, td) {
   padding: 16px;
 }
 @media (max-width: 900px) and (min-width: 701px) {
-  .administrative-page .accounts-table {
-    min-width: 560px;
-  }
-  .administrative-page .accounts-table td:not(:first-child) {
-    white-space: nowrap;
-  }
   .administrative-page .enroll-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -491,9 +485,6 @@ main.administrative-page :is(.period-members-panel, .period-movements-panel) .ac
   main.administrative-page .accounts-table :is(th, td) {
     padding-inline: 3px;
   }
-  main.administrative-page .accounts-table .whatsapp-cell {
-    width: 48px;
-  }
   main.administrative-page .accounts-table .account-balance {
     white-space: normal;
     max-width: 100%;
@@ -512,12 +503,5 @@ main.administrative-page :is(.period-members-panel, .period-movements-panel) .ac
   main.administrative-page .period-members-panel .actions > .whatsapp-link {
     margin-left: 0;
     justify-self: end;
-  }
-}
-
-@media (min-width: 375px) and (max-width: 700px) {
-  main.administrative-page .accounts-table .whatsapp-cell {
-    position: relative;
-    left: 12px;
   }
 }

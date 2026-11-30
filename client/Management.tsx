@@ -1,4 +1,14 @@
+import { startReceiptWrite } from './receipt-operation-recovery';
+import { receiptMoney } from './receipt-presentation';
 import { WhatsAppLink } from './WhatsAppLink';
+import {
+  ReceiptActions,
+  ReceiptNumberLookup,
+  useReceiptHistory,
+  type ReceiptPayment,
+} from './PaymentReceiptActions';
+import { ReceiptCorrection, ReceiptDeleteButton, ReceiptEditButton } from './ReceiptCorrections';
+import { receiptAttempts, usePersonReceiptAttempt } from './payment-receipt-attempts';
 import { membershipPhone } from './whatsapp-phone';
 import { personName, comparePeople } from './person-presentation';
 import { EducationPresential } from './EducationPresential';
@@ -10,7 +20,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { api } from './api';
+import { api, ApiError } from './api';
 import {
   Field,
   Modal,
@@ -209,35 +219,43 @@ function RemoveMembership({
   disabled?: boolean;
 }) {
   const [ask, setAsk] = useState(false);
-  const remove = useSave(`/periods/${period}/memberships/${person.membership_id}`, 'DELETE', () =>
-    setAsk(false),
-  );
+  const pendingReceipt = usePersonReceiptAttempt(person.id);
+  const accounts = useData('accounts', `/accounts?period_id=${period}&person_id=${person.id}`, ask);
   return (
     <>
-      <button disabled={disabled} className="danger subtle" onClick={() => setAsk(true)}>
+      <button
+        disabled={disabled || !!pendingReceipt}
+        className="danger subtle"
+        onClick={() => setAsk(true)}
+      >
         Quitar del período
       </button>
-      {ask && (
+      {ask && accounts.isError && (
         <Modal title="Quitar del período" close={() => setAsk(false)}>
-          <p>
-            Se quitará únicamente la pertenencia de{' '}
-            <span className="participant-name">{personName(person)}</span> a este período. La
-            persona seguirá en BBDD. Si existe una cuenta mensual completamente vacía (sin importe
-            definido y sin pagos), se eliminará automáticamente. Si tiene actividades, pagos o un
-            importe a cobrar definido, incluido cero, la operación se bloqueará.
-          </p>
-          <ErrorBox error={remove.error} />
-          <div className="actions">
-            <button onClick={() => setAsk(false)}>Cancelar</button>
-            <button
-              className="danger"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate(undefined)}
-            >
-              Quitar del período
-            </button>
-          </div>
+          <ErrorBox error={accounts.error} />
+          <button onClick={() => void accounts.refetch()}>Reintentar consulta de cuentas</button>
         </Modal>
+      )}
+      {ask && accounts.isSuccess && !accounts.isFetching && (
+        <ReceiptCorrection
+          path={`/periods/${period}/memberships/${person.membership_id}`}
+          method="DELETE"
+          personId={person.id}
+          periodId={period}
+          accountId={accounts.data?.[0]?.id}
+          label="Quitar del período"
+          close={() => setAsk(false)}
+          done={() => setAsk(false)}
+          description={
+            <p>
+              Se quitará únicamente la pertenencia de{' '}
+              <span className="participant-name">{personName(person)}</span> a este período. La
+              persona seguirá en BBDD. Si existe una cuenta mensual completamente vacía (sin importe
+              definido y sin pagos), se eliminará automáticamente. Si tiene actividades, pagos o un
+              importe a cobrar definido, incluido cero, la operación se bloqueará.
+            </p>
+          }
+        />
       )}
     </>
   );
@@ -389,10 +407,20 @@ function PersonMonthMember({ person }: { person: any }) {
               {p.notes && <small>{p.notes}</small>}
             </div>
             <div className="actions">
-              <button disabled={closed} onClick={() => setPayment(p)}>
-                Editar
-              </button>
-              <DeleteButton disabled={closed} path={`/payments/${p.id}?period_id=${period}`} />
+              <ReceiptEditButton
+                personId={person.id}
+                periodId={period}
+                paymentId={p.id}
+                disabled={closed}
+                edit={() => setPayment(p)}
+              />
+              <ReceiptDeleteButton
+                disabled={closed}
+                path={`/payments/${p.id}?period_id=${period}`}
+                personId={person.id}
+                periodId={period}
+                paymentId={p.id}
+              />
             </div>
           </div>
         ))}
@@ -563,15 +591,28 @@ function PaymentForm({
     notes: p.notes || '',
   });
   const [error, setError] = useState('');
-  const m = useSave('/payments/' + p.id, 'PUT', close);
   const attempt = useRef<PaymentIntent | undefined>(undefined);
   const qc = useQueryClient();
   const [sending, setSending] = useState(false);
   async function submitNew(intent: PaymentIntent) {
     if (intent.phase === 'sending') return;
+    const run = () => intent.send(localStorage);
+    if (
+      !receiptAttempts.start({
+        id: intent.key,
+        personId: person.id,
+        actor: undefined,
+        label: 'Registrar pago',
+        run: async () => {
+          await run();
+          return {};
+        },
+      })
+    )
+      return;
     setSending(true);
     try {
-      const result = await intent.send(localStorage);
+      const result = await run();
       if (result) {
         window.dispatchEvent(
           new CustomEvent('toast', { detail: intent.cleanupWarning || 'Pago registrado.' }),
@@ -594,10 +635,51 @@ function PaymentForm({
             : 'No se pudo registrar el pago.',
       );
     } finally {
+      receiptAttempts.finish(person.id, intent.key, false);
       setSending(false);
       window.dispatchEvent(new Event('payment-intent'));
     }
   }
+  const [correction, setCorrection] = useState<unknown>();
+  const [requiresReason, setRequiresReason] = useState(false);
+  const history = useReceiptHistory(person.id, period, !!p.id);
+  const hasReceipts = history.data?.some((r) => r.snapshot.paymentId === p.id);
+  const pendingReceipt = usePersonReceiptAttempt(person.id);
+  const paymentPath = `/payments/${p.id}`;
+  const method = 'PUT';
+  const m = useSave(paymentPath, method, close, async (body) => {
+    const id = crypto.randomUUID();
+    const personId = Number(person.id);
+    const run = () => startReceiptWrite(() => api(paymentPath, method, body));
+    if (!receiptAttempts.start({ id, personId, actor: undefined, label: 'Guardar pago', run }))
+      throw new Error('Hay una operación de esta persona en curso o por recuperar.');
+    try {
+      return await run();
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.details?.code === 'RECEIPT_CORRECTION_REQUIRED') {
+        setRequiresReason(true);
+        setCorrection(body);
+      }
+      throw cause;
+    } finally {
+      receiptAttempts.finish(personId, id, false);
+    }
+  });
+  if (p.id && correction)
+    return (
+      <ReceiptCorrection
+        path={`/payments/${p.id}`}
+        method="PUT"
+        body={correction}
+        requiresReason={requiresReason}
+        personId={person.id}
+        periodId={period}
+        paymentId={p.id}
+        label="Confirmar cambios del pago"
+        close={() => setCorrection(undefined)}
+        done={close}
+      />
+    );
   return (
     <Modal title={p.id ? 'Editar pago' : 'Registrar pago'} close={close}>
       {!p.id && !sending && (
@@ -611,6 +693,7 @@ function PaymentForm({
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (pendingReceipt || m.isPending) return;
           const body = { ...data, person_id: person.id, period_id: period };
           const v = paymentSchema.safeParse(body);
           if (!v.success) {
@@ -618,7 +701,8 @@ function PaymentForm({
             return;
           }
           setError('');
-          if (p.id) m.mutate(body);
+          if (p.id && (hasReceipts || history.isFetching || history.isError)) setCorrection(body);
+          else if (p.id) m.mutate(body);
           else {
             if (!attempt.current || attempt.current.editable)
               attempt.current = new PaymentIntent(v.data);
@@ -684,11 +768,14 @@ function PaymentForm({
           </p>
         </fieldset>
         <ErrorBox error={error ? new Error(error) : m.error} />
+        {pendingReceipt && !m.isPending && (
+          <p role="status">Hay una operación en curso o por recuperar para esta persona.</p>
+        )}
         <div className="actions">
           {attempt.current?.phase === 'uncertain' ? (
             <button
               type="button"
-              disabled={sending}
+              disabled={sending || !!pendingReceipt}
               onClick={() => {
                 if (attempt.current) void submitNew(attempt.current);
               }}
@@ -699,6 +786,7 @@ function PaymentForm({
             <SaveButton
               pending={
                 m.isPending ||
+                !!pendingReceipt ||
                 sending ||
                 attempt.current?.phase === 'conflict' ||
                 attempt.current?.phase === 'confirmed'
@@ -839,6 +927,17 @@ function PaymentsPeriod() {
     placeholderData: undefined,
   });
   const payments = useData('payments', `/payments?period_id=${period}`, !!period);
+  const receiptPayments =
+    payments.isSuccess && !payments.isFetching ? (payments.data as ReceiptPayment[]) : [];
+  const byPerson = new Map<number, ReceiptPayment[]>();
+  const peopleWithPayments = new Set(
+    (payments.data as ReceiptPayment[] | undefined)?.map((p) => p.person_id),
+  );
+  for (const payment of receiptPayments) {
+    const list = byPerson.get(payment.person_id) ?? [];
+    list.push(payment);
+    byPerson.set(payment.person_id, list);
+  }
   const [onlyDebtors, setOnlyDebtors] = useState(false);
   const [pick, setPick] = useState(false);
   const [person, setPerson] = useState<any>();
@@ -855,8 +954,9 @@ function PaymentsPeriod() {
         </button>
       </Heading>
       {!period && <Empty>Creá o seleccioná un período.</Empty>}
+      <ReceiptNumberLookup />
       <section
-        className="panel table-wrap accounts-table-panel"
+        className="panel accounts-table-panel"
         aria-busy={(!!period && q.isPending) || undefined}
       >
         <div className="section-heading">
@@ -876,24 +976,30 @@ function PaymentsPeriod() {
             Cargando cuentas…
           </span>
         )}
-        <table className="accounts-table">
-          <thead>
-            <tr>
-              <th scope="col">Persona</th>
-              <th className="whatsapp-cell" scope="col">
+        <table className="accounts-table" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">
+                Persona
+              </th>
+              <th className="whatsapp-cell" scope="col" role="columnheader">
                 Cel
               </th>
-              <th scope="col">A cobrar</th>
-              <th className="desktop-only" scope="col">
+              <th scope="col" role="columnheader">
+                A cobrar
+              </th>
+              <th scope="col" role="columnheader">
                 Pagado
               </th>
-              <th scope="col">
-                <span className="desktop-only">Saldo / deuda</span>
-                <span className="mobile-only">Saldo</span>
+              <th scope="col" role="columnheader">
+                Saldo / deuda
+              </th>
+              <th className="receipts-cell" scope="col" role="columnheader">
+                Recibos
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {!!period &&
               q.isPending &&
               Array.from({ length: 3 }, (_, i) => (
@@ -907,17 +1013,18 @@ function PaymentsPeriod() {
                   <td>
                     <Skeleton width="75%" height={14} />
                   </td>
-                  <td className="desktop-only">
+                  <td>
                     <Skeleton width="75%" height={14} />
                   </td>
                   <td>
                     <Skeleton width="75%" height={14} />
                   </td>
+                  <td className="receipts-cell" />
                 </tr>
               ))}
             {visibleAccounts?.map((a: any) => (
-              <tr key={a.id}>
-                <td>
+              <tr role="row" key={a.id}>
+                <td role="cell">
                   <Link
                     className="account-person-link participant-name"
                     to={`/personas/${a.person_id}`}
@@ -926,7 +1033,7 @@ function PaymentsPeriod() {
                     <span>{personName(a)}</span>
                   </Link>
                 </td>
-                <td className="whatsapp-cell">
+                <td className="whatsapp-cell" role="cell">
                   <WhatsAppLink
                     phone={
                       contacts?.isSuccess && !contacts.isPlaceholderData
@@ -936,18 +1043,43 @@ function PaymentsPeriod() {
                     name={personName(a)}
                   />
                 </td>
-                <td>{formatMoney(a.amount_due)}</td>
-                <td className="desktop-only">{formatMoney(a.paid)}</td>
-                <td>
+                <td role="cell">
+                  <span className="account-tile-label" aria-hidden="true">
+                    A cobrar
+                  </span>
+                  {receiptMoney(a.amount_due)}
+                </td>
+                <td role="cell">
+                  <span className="account-tile-label" aria-hidden="true">
+                    Pagado
+                  </span>
+                  {receiptMoney(a.paid)}
+                </td>
+                <td role="cell">
+                  <span className="account-tile-label" aria-hidden="true">
+                    Saldo / deuda
+                  </span>
                   <span
                     className={`${Number(a.balance) > 0 ? 'debt-chip' : ''} account-balance ${a.balance === null ? 'balance-undefined' : Number(a.balance) === 0 ? 'balance-settled' : Number(a.balance) < 0 ? 'balance-credit' : ''}`}
                   >
                     {a.balance === null
                       ? 'No definido'
                       : Number(a.balance) < 0
-                        ? `${formatMoney(-Number(a.balance))} a favor`
-                        : formatMoney(a.balance)}
+                        ? `${receiptMoney(String(a.balance).replace(/^-/, ''))} a favor`
+                        : receiptMoney(a.balance)}
                   </span>
+                </td>
+                <td className="receipts-cell" role="cell">
+                  {' '}
+                  {peopleWithPayments.has(a.person_id) && (
+                    <div className="receipt-account-action">
+                      <ReceiptActions
+                        personId={a.person_id}
+                        periodId={period}
+                        payments={byPerson.get(a.person_id)}
+                      />
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}
@@ -967,7 +1099,7 @@ function PaymentsPeriod() {
             <div>
               <b>
                 <span className="participant-name">{personName(p)}</span> ·{' '}
-                <span className="payment-amount">{formatMoney(p.amount)}</span>
+                <span className="payment-amount">{receiptMoney(p.amount)}</span>
               </b>
               <small>
                 {formatDate(p.date)} · Receptor: {recipientLabel(p.recipient)} · Medio:{' '}
@@ -976,16 +1108,29 @@ function PaymentsPeriod() {
               <small>{p.notes}</small>
             </div>
             <div className="actions">
-              <button
+              <ReceiptActions
+                personId={p.person_id}
+                periodId={period}
+                paymentId={p.id}
+                payments={byPerson.get(p.person_id)}
+              />
+              <ReceiptEditButton
+                personId={p.person_id}
+                periodId={period}
+                paymentId={p.id}
                 disabled={closed}
-                onClick={() => {
+                edit={() => {
                   setPerson({ id: p.person_id, nombre: p.nombre, apellido: p.apellido });
                   setEdit(p);
                 }}
-              >
-                Editar
-              </button>
-              <DeleteButton disabled={closed} path={`/payments/${p.id}?period_id=${period}`} />
+              />
+              <ReceiptDeleteButton
+                disabled={closed}
+                path={`/payments/${p.id}?period_id=${period}`}
+                personId={p.person_id}
+                periodId={period}
+                paymentId={p.id}
+              />
             </div>
           </div>
         ))}

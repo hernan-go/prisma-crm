@@ -9,7 +9,7 @@
 
 ## OBERON-CODEX-01 — decisiones aprobadas
 
-Estas decisiones registran la aprobación del propietario. D1 define el alcance de esta intervención documental. D2–D6 corresponden a N2 y quedan pendientes de implementación en esa entrega.
+Estas decisiones registran la aprobación del propietario. D1 define el alcance de esta intervención documental. D2–D4 quedaron implementadas en la candidata local de N2. D5 quedó implementada y el recorrido 023 → 025 → 024 fue probado localmente en MySQL aislado. [Reconciliación](iterations/2026-11-n2-reconciliation.md)
 
 | Decisión | Alcance aprobado |
 | --- | --- |
@@ -20,7 +20,11 @@ Estas decisiones registran la aprobación del propietario. D1 define el alcance 
 | D5 | Recuperación persistente mediante referencias opacas, sin guardar payload, PII ni secretos en almacenamiento persistente del navegador. |
 | D6 | Entrega funcional integral de recibos PWA-5B + PWA-5C. |
 
-D4 se limita a las correcciones financieras de N2. Su implementación sigue pendiente y su aprobación no amplía otros permisos. El contrato de G1 ya está vigente.
+D4 se implementó para las correcciones financieras de N2. D4.1 fue aprobada por el propietario e implementada en la candidata local para emisión, consulta, historial, anulación, sustitución y recuperación bajo autoridad compartida. El módulo educativo mantiene su autorización individual.
+
+## N2 — cierre R5 (30/11/2026)
+
+El propietario aprobó el diseño institucional R5. El pulido estético menor queda diferido a una futura iteración UX/UI. Los importes por actividad se excluyen por decisión del propietario. Google OAuth administrativo sigue diferido. [Cierre de N2](iterations/2026-11-n2-reconciliation.md)
 
 ## Identidad del alta de pagos
 

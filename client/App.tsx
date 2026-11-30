@@ -1,6 +1,7 @@
 import { Logout } from './Auth';
 import { EducationAccess } from './EducationAccess';
 import { FacilitatorPayments } from './FacilitatorPayments';
+import { ReceiptRecovery } from './ReceiptRecovery';
 import { FormsImport } from './FormsImport';
 import { PeriodForm } from './Periods';
 import { useEffect, useState, createContext, useContext } from 'react';
@@ -309,7 +310,11 @@ export default function App() {
             <Logout sidebar />
           </div>
         </aside>
-        <div className="workspace">
+        <div
+          className={
+            location.pathname === '/pagos' ? 'workspace collections-workspace' : 'workspace'
+          }
+        >
           <MobileHeader
             pathname={location.pathname}
             showPeriod={showPeriod}
@@ -371,6 +376,7 @@ export default function App() {
             }
           >
             {location.pathname !== '/know-how' && <ErrorBox error={q.error} />}
+            <ReceiptRecovery />
             <Routes location={holdKnowledge ? heldLocation : location}>
               <Route path="/" element={<Dashboard />} />
               <Route path="/personas" element={<People />} />

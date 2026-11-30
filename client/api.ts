@@ -29,16 +29,15 @@ export async function api<T = any>(
   path: string,
   method = 'GET',
   body?: unknown,
-  extraHeaders?: Record<string, string>,
+  extraHeaders?: HeadersInit,
 ): Promise<T> {
+  const headers = new Headers(extraHeaders);
+  if (!(body instanceof FormData)) headers.set('Content-Type', 'application/json');
   const r = await fetch(`/api${path}`, {
     method,
     credentials: 'same-origin',
-    headers: {
-      ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-      ...extraHeaders,
-    },
-    ...(extraHeaders?.['Idempotency-Key'] ? { signal: AbortSignal.timeout(30000) } : {}),
+    headers,
+    ...(headers.has('Idempotency-Key') ? { signal: AbortSignal.timeout(30000) } : {}),
     body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
   });
   const data = await r.json();

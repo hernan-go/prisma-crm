@@ -253,10 +253,15 @@ export function ErrorBox({ error }: { error: unknown }) {
     </div>
   ) : null;
 }
-export function useSave(path: string, method: string, done: (result: any) => void) {
+export function useSave(
+  path: string,
+  method: string,
+  done: (result: any) => void,
+  save = (body: unknown) => api(path, method, body),
+) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: unknown) => api(path, method, body),
+    mutationFn: save,
     onSuccess: (result) => {
       void qc.invalidateQueries();
       window.dispatchEvent(new CustomEvent('toast', { detail: 'Cambios guardados.' }));

@@ -9,7 +9,7 @@ import {
   sessionDigest,
   revokePresentedIdentitySession,
 } from './identity.js';
-import type { PaymentAuthority } from './payment-creation.js';
+import type { PaymentAuthority } from './payment-authority.js';
 export type Principal =
   { kind: 'identity'; userId: string; displayName: string; roles: string[] } | { kind: 'legacy' };
 const lifetime = 8 * 60 * 60 * 1000;

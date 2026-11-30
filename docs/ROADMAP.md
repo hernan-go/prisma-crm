@@ -6,9 +6,7 @@ G1 está desplegada y el smoke de lectura fue aceptado. Se conserva el seguimien
 
 ## N2 — Recibos
 
-Próxima entrega funcional prioritaria. El diseño PWA-5A fue aprobado. N2 comprende PWA-5B y PWA-5C como entrega integral según las [decisiones aprobadas](DECISIONS.md#oberon-codex-01--decisiones-aprobadas). R6.1 queda preservada como candidata local. La reconciliación con G1 y la aceptación integrada de recibos quedan pendientes. La [issue #13](https://github.com/hernan-go/prisma-crm/issues/13) reúne el alcance funcional.
-
-Para una intervención posterior se deberá usar la rama y el worktree independientes de D2, conservar G1 y R6.1, y validar el flujo financiero completo, incluido el recorrido de esquema productivo aplicable. PWA de facilitadores y participantes mantienen sus controles de apertura independientes. [Migraciones productivas](PRODUCTION_MIGRATIONS.md#estado-productivo-al-29112026) · [Decisiones de acceso](DECISIONS.md#vigencia-operativa-al-29112026)
+N2 comprende PWA-5B y PWA-5C. R5 está implementada y probada localmente dentro del alcance del cierre y el diseño institucional fue aprobado por el propietario. La recuperación persistente y el recorrido 023 → 025 → 024 tienen evidencia de laboratorio. Siguen pendientes CI, cierre de los controles de QA indicados, integración y despliegue. El pulido menor queda para UX/UI. Los importes por actividad quedaron excluidos por decisión del propietario. El portal conserva sus controles de apertura independientes. [Cierre de N2](iterations/2026-11-n2-reconciliation.md)
 
 ## N3 — Normalización de repositorio y CI/CD
 

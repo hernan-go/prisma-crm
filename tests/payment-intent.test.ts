@@ -213,7 +213,8 @@ it('retains unresolved and malformed responses, recovers lost cancellation with 
   expect(pendingKeys(storage)).toEqual([key]);
   expect((await recoverPayment(storage, key, true)).result.status).toBe('cancelled');
   expect(pendingKeys(storage)).toEqual([]);
-  for (const call of fetcher.mock.calls) expect(call[1].headers['Idempotency-Key']).toBe(key);
+  for (const call of fetcher.mock.calls)
+    expect(new Headers(call[1].headers).get('Idempotency-Key')).toBe(key);
   expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ cancel: true });
 });
 it('preserves financial confirmation through cleanup and refresh failure and recovers the residue', async () => {
@@ -264,8 +265,7 @@ it('resolves two simultaneous pending references independently', async () => {
   expect(pendingKeys(storage)).toEqual([cancelled]);
   expect((await recoverPayment(storage, cancelled, true)).result).toEqual({ status: 'cancelled' });
   expect(pendingKeys(storage)).toEqual([]);
-  expect(fetcher.mock.calls.map((call) => call[1].headers['Idempotency-Key'])).toEqual([
-    confirmed,
-    cancelled,
-  ]);
+  expect(
+    fetcher.mock.calls.map((call) => new Headers(call[1].headers).get('Idempotency-Key')),
+  ).toEqual([confirmed, cancelled]);
 });

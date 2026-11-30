@@ -1,5 +1,11 @@
 # OBERON-SYSTEM — Estado actual
 
+## N2 — candidata local de recibos (30/11/2026)
+
+R5 quedó implementada y probada localmente dentro del alcance del cierre. GPT completó la revisión externa y el propietario aprobó el diseño institucional. Incluye emisión, historial, exportación A5 y recuperación persistente. El pulido estético menor queda para una futura iteración UX/UI. Se excluyen los importes por actividad por decisión del propietario. Google OAuth administrativo sigue diferido.
+
+CI, integración, instalación de recursos privados, migración 024 y despliegue siguen pendientes. Producción corresponde al cierre de G1. [Validaciones y observaciones de QA](iterations/2026-11-n2-reconciliation.md#validación-final--oberon-codex-06-30112026)
+
 ## N1.1 — G1 desplegada en SG-2027 (29/11/2026)
 
 G1 fue aprobada, implementada y probada. El propietario la integró por avance rápido en GitHub `main` en `25acadc4081abd9734bc834566f0dc29e8ab7074`, sobre `9701c0b7b5cead60429f2a147ef2bae3f26a52ff`. Para ese SHA se acreditaron 10/10 jobs en [CI de rama](https://github.com/hernan-go/prisma-crm/actions/runs/46311416943) mediante captura y 10/10 en [CI de main](https://github.com/hernan-go/prisma-crm/actions/runs/46324025242) mediante consulta directa de GPT.

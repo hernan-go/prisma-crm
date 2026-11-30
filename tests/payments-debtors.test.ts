@@ -10,6 +10,8 @@ const queries = vi.hoisted(() => ({
   accounts: {} as any,
   payments: {} as any,
   memberships: {} as any,
+  auth: {} as any,
+  'payment-receipts': {} as any,
 }));
 vi.mock('../client/App', async (original) => ({
   ...(await original<object>()),
@@ -131,7 +133,7 @@ function toggle(checked: boolean) {
   return render();
 }
 function accountIds(html: string) {
-  const table = html.split('<tbody>')[1].split('</tbody>')[0];
+  const table = html.split('<tbody role="rowgroup">')[1].split('</tbody>')[0];
   return [...table.matchAll(/href="\/personas\/(\d+)"/g)].map((match) => Number(match[1]));
 }
 beforeEach(() => {
@@ -141,8 +143,27 @@ beforeEach(() => {
   key = undefined;
   queries.accounts = { data: structuredClone(accounts), isSuccess: true };
   queries.payments = { data: [movement], isSuccess: true };
+  queries.auth = { data: { authenticated: true, method: 'legacy' } };
+  queries['payment-receipts'] = { isPending: true };
 });
 afterEach(() => clients.splice(0).forEach((client) => client.clear()));
+
+it('muestra generación solo a una identidad administrativa con historial completo y pago elegible', () => {
+  expect(render()).not.toContain('Generar recibo');
+  queries.auth = {
+    data: { authenticated: true, method: 'identity', identity: { userId: 'qa', roles: ['admin'] } },
+  };
+  expect(render()).not.toContain('Generar recibo');
+  queries['payment-receipts'] = { isSuccess: true, data: [] };
+  expect(render()).toContain('Generar recibo');
+  queries['payment-receipts'] = { isError: true, data: [] };
+  expect(render()).not.toContain('Generar recibo');
+  queries['payment-receipts'] = {
+    isSuccess: true,
+    data: [{ number: '12', status: 'active', snapshot: { paymentId: movement.id } }],
+  };
+  expect(render()).not.toContain('Generar recibo');
+});
 
 it('inicia desactivado con todas las cuentas en orden español y permite desactivar nuevamente', () => {
   const html = render();
@@ -155,7 +176,7 @@ it('inicia desactivado con todas las cuentas en orden español y permite desacti
 it('integración: Solo deudores conserva Apellido, Nombre y el desempate alfabético por nombre', () => {
   render();
   const html = toggle(true);
-  const table = html.split('<tbody>')[1].split('</tbody>')[0];
+  const table = html.split('<tbody role="rowgroup">')[1].split('</tbody>')[0];
   expect(accountIds(html)).toEqual([6, 1]);
   expect(table).toContain('Zulu, Ana');
   expect(table).toContain('Zulu, Zoe');
@@ -190,6 +211,19 @@ it('conserva el vacío original, la carga y el error sin anunciar ausencia de de
   expect(html).toContain('Sin cuentas en este período.');
   expect(html).not.toContain('No hay deudores');
 });
+it('presenta los tres importes con etiquetas para el formato de tarjetas', () => {
+  queries.accounts.data = [
+    { ...accounts[0], amount_due: '30000.00', paid: '20000.50', balance: '9999.50' },
+  ];
+  const html = render();
+  expect(html).toMatch(/<th scope="col" role="columnheader">Pagado<\/th>/);
+  expect(html).toMatch(/account-tile-label" aria-hidden="true">A cobrar<\/span>\$\s30\.000,00/);
+  expect(html).toMatch(/account-tile-label" aria-hidden="true">Pagado<\/span>\$\s20\.000,50/);
+  expect(html).toMatch(
+    /account-tile-label" aria-hidden="true">Saldo \/ deuda<\/span><span[^>]*>\$\s9\.999,50/,
+  );
+  expect(html).not.toContain('desktop-only');
+});
 it('cambia la key por período y vuelve al estado desactivado, incluso al regresar', () => {
   render();
   toggle(true);
@@ -215,7 +249,7 @@ it('filtra solo cuentas: conserva datos, importes y movimientos con sus acciones
   expect(filtered).toContain('Registrar pago');
   expect(queries).toEqual(before);
   // Existing edit operation still selects the unfiltered movement.
-  find(tree, (e) => e.type === 'button' && e.props.children === 'Editar').props.onClick();
+  find(tree, (e) => e.props.paymentId === 9 && typeof e.props.edit === 'function').props.edit();
   expect(state).toContainEqual(movement);
   const remove = find(tree, (e) => e.props.path === '/payments/9?period_id=1');
   expect(remove.props.disabled).toBe(false);
@@ -225,7 +259,7 @@ it('conserva el bloqueo de operaciones en períodos cerrados al filtrar', () => 
   render();
   toggle(true);
   expect(
-    find(tree, (e) => e.type === 'button' && e.props.children === 'Editar').props.disabled,
+    find(tree, (e) => e.props.paymentId === 9 && typeof e.props.edit === 'function').props.disabled,
   ).toBe(true);
   expect(find(tree, (e) => e.props.path === '/payments/9?period_id=1').props.disabled).toBe(true);
 });

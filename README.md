@@ -6,6 +6,8 @@ El alta manual de pagos requiere un cliente actualizado y una clave por intenci�
 
 Administración interna de personas, inscripciones mensuales, talleres, pagos, gastos y eventos especiales. Aplicación React y API Express con MySQL. No usa PHP, microservicios ni Docker en producción.
 
+La candidata local de recibos incorpora emisión, consulta por número, anulación y sustitución para la autoridad administrativa compartida o individual. La autoridad compartida también puede corregir pagos o quitar inscripciones con recibos históricos, con motivo y auditoría transaccional. Ante un resultado incierto, usá **Verificar operación** o **Cancelar intento** con la misma autoridad. El navegador conserva el UUID para recuperar el resultado al volver a ingresar. La migración 024 sigue pendiente en producción. [Reconciliación de N2](docs/iterations/2026-11-n2-reconciliation.md).
+
 ## Estado y alcance
 
 Implementa personas con archivo lógico y contacto de emergencia; períodos vacíos; actividades con días configurables; múltiples horarios; agenda filtrada; cuentas manuales, pagos divididos, deuda y saldo a favor; dashboard; Gastos Período con recurrentes e independencia mensual; Eventos Especiales; Estadísticas mensuales y anuales; Know-How empresarial con propuestas controladas; importador XLSX/CSV con mapeo, revisión, duplicados y transacciones.

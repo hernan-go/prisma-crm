@@ -1,3 +1,4 @@
+import { ReceiptActions } from './PaymentReceiptActions';
 import { WhatsAppLink } from './WhatsAppLink';
 import { personName, comparePeople } from './person-presentation';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -438,6 +439,7 @@ export function PersonDetail() {
         </div>
         <div className="actions">
           <button onClick={() => setEdit(true)}>Editar persona</button>
+          <ReceiptActions personId={p.id} historyOnly />
           {!!p.activo && <DeleteButton path={`/people/${id}`} label="Archivar" />}
         </div>
       </div>

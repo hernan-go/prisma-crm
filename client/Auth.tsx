@@ -10,6 +10,22 @@ const authQuery = {
   retry: false,
   staleTime: 30000,
 };
+export function useAdminIdentity() {
+  const { data } = useQuery(authQuery);
+  return data?.authenticated && data.method === 'identity' && data.identity?.roles.includes('admin')
+    ? data.identity.userId
+    : undefined;
+}
+export function useLegacyAdminSession() {
+  const { data, isSuccess } = useQuery(authQuery);
+  return isSuccess && data.authenticated && (data.method === 'legacy' || data.method === undefined);
+}
+export function useReceiptActor() {
+  const identity = useAdminIdentity();
+  const shared = useLegacyAdminSession();
+  return identity ?? (shared ? 'shared-admin' : undefined);
+}
+
 async function resetAuth(qc: QueryClient) {
   await qc.cancelQueries();
   qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'auth' });

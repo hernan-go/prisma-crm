@@ -19,7 +19,7 @@ async function requireHistoricalExpensePeriods(c: PoolConnection) {
     );
 }
 
-export async function migrate(through?: string) {
+export async function migrate(through?: string, directory = resolve('server/migrations')) {
   const c = await pool.getConnection();
   let unconfirmed022Registration = false;
   try {
@@ -28,13 +28,29 @@ export async function migrate(through?: string) {
     await c.query(
       'CREATE TABLE IF NOT EXISTS schema_migrations (name VARCHAR(200) PRIMARY KEY, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)',
     );
-    for (const name of (await readdir(resolve('server/migrations')))
+    for (const name of (await readdir(directory))
       .filter((x) => x.endsWith('.sql') && (!through || x <= through))
       .sort()) {
       const [found] = await c.execute('SELECT name FROM schema_migrations WHERE name=?', [name]);
       if (name === '025.sql')
         await inspectPaymentSchema(c, (found as RowDataPacket[]).length ? 'registered' : 'before');
       if ((found as any[]).length) continue;
+      if (name === '024.sql') {
+        const [paymentHistory] = await c.execute<RowDataPacket[]>(
+          "SELECT name FROM schema_migrations WHERE name='025.sql'",
+        );
+        await inspectPaymentSchema(c, paymentHistory.length ? 'registered' : 'before');
+        const [baseline] = await c.execute<RowDataPacket[]>(
+          "SELECT name FROM schema_migrations WHERE name='023.sql'",
+        );
+        const [partial] = await c.query<RowDataPacket[]>(
+          "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('payment_receipts','payment_receipt_operations')",
+        );
+        if (!baseline.length || partial.length)
+          throw new Error(
+            '024.sql detenida: baseline 023 ausente o esquema parcial; inspeccionar antes de recuperar.',
+          );
+      }
       if (name === '023.sql') {
         const [baseline] = await c.execute<RowDataPacket[]>(
           "SELECT name FROM schema_migrations WHERE name='022.sql'",
@@ -177,7 +193,7 @@ export async function migrate(through?: string) {
             '016.sql detenida: ampliación parcial sin registro. Inspeccionar antes de continuar.',
           );
       }
-      const sql = await readFile(resolve('server/migrations', name), 'utf8');
+      const sql = await readFile(resolve(directory, name), 'utf8');
       for (const statement of sql.split(';').filter((x) => x.trim())) {
         if (name === '007.sql' && statement.trim().toUpperCase() === 'COMMIT')
           await requireHistoricalExpensePeriods(c);

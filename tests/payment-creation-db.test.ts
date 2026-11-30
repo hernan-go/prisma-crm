@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createHash, createHmac, randomUUID, randomBytes } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import * as db from '../server/db';
 import { migrate } from '../server/migrate';
 import { periodCreate } from '../server/scheduling';
@@ -33,9 +35,10 @@ const status = (key: string, idx = 0) =>
     .get('/api/payments/creation-status')
     .set('Cookie', cookie(idx))
     .set('Idempotency-Key', key);
+let g1Directory: string | undefined;
 const order = process.env.N1_SQL_ORDER;
 async function apply024() {
-  const bytes = await readFile(process.env.N1_RECEIPT_SQL!);
+  const bytes = await readFile(process.env.N1_RECEIPT_SQL ?? 'server/migrations/024.sql');
   expect(createHash('sha256').update(bytes).digest('hex')).toBe(
     'a0d053e1c43be985415bec64069284472f1b88bdaba2ad34bcd633376cba381c',
   );
@@ -50,21 +53,27 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('manual payment creation', 
   beforeAll(async () => {
     expect(await db.query('SHOW TABLES')).toHaveLength(1);
     await migrate('023.sql');
+    // Reproduce the G1-only inventory without changing the candidate or the receipt suite.
+    g1Directory = await mkdtemp(join(tmpdir(), 'oberon-g1-migrations-'));
+    await cp('server/migrations', g1Directory, {
+      recursive: true,
+      filter: (source) => basename(source) !== '024.sql',
+    });
     if (order === 'combined') await apply024();
     await db.execute('CREATE TABLE payment_creation_operations(bad INT)');
-    await expect(migrate('025.sql')).rejects.toThrow();
+    await expect(migrate('025.sql', g1Directory)).rejects.toThrow();
     await db.execute("INSERT INTO schema_migrations(name) VALUES ('025.sql')");
-    await expect(migrate('025.sql')).rejects.toThrow();
+    await expect(migrate('025.sql', g1Directory)).rejects.toThrow();
     await db.execute("DELETE FROM schema_migrations WHERE name='025.sql'");
     await db.execute('DROP TABLE payment_creation_operations');
-    await migrate('025.sql');
+    await migrate('025.sql', g1Directory);
     const history = () =>
       db.query(
         "SELECT name,applied_at FROM schema_migrations WHERE name IN ('024.sql','025.sql') ORDER BY name",
       );
     const original = await history();
     if (order === 'reverse') await apply024();
-    await migrate('025.sql');
+    await migrate('025.sql', g1Directory);
     const recorded = await history();
     for (const row of original) expect(recorded).toContainEqual(row);
     expect(recorded).toHaveLength(order ? 2 : 1);
@@ -107,6 +116,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('manual payment creation', 
   });
   afterAll(async () => {
     await db.pool.end();
+    if (g1Directory) await rm(g1Directory, { recursive: true, force: true });
   });
   it('rolls back the new account and payment when recording the operation fails', async () => {
     const original = db.execute;
@@ -160,7 +170,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('manual payment creation', 
     await db.execute('ALTER TABLE payment_creation_operations DROP PRIMARY KEY');
     try {
       expect((await post(randomUUID())).status).toBe(503);
-      await expect(migrate('025.sql')).rejects.toThrow();
+      await expect(migrate('025.sql', g1Directory)).rejects.toThrow();
     } finally {
       await db.execute('ALTER TABLE payment_creation_operations ADD PRIMARY KEY(operation_id)');
     }
@@ -412,7 +422,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('manual payment creation', 
     );
     try {
       expect((await status(randomUUID())).status).toBe(503);
-      await expect(migrate('025.sql')).rejects.toThrow();
+      await expect(migrate('025.sql', g1Directory)).rejects.toThrow();
     } finally {
       await db.execute(
         'ALTER TABLE payment_creation_operations ALTER CHECK payment_operation_terminal ENFORCED',

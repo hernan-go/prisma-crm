@@ -6,6 +6,14 @@
 
 G1 está desplegada. El estado de la autoridad administrativa compartida, el OAuth diferido y los controles de apertura se rigen por las [decisiones vigentes](DECISIONS.md#vigencia-operativa-al-29112026).
 
+## Recibos y correcciones financieras
+
+La candidata 024 conserva número, snapshot, autor y referencias originales de cada recibo. D4.1 habilita emisión, consulta, anulación, sustitución y replay con autoridad administrativa compartida o individual. Ambas autoridades también pueden corregir pagos y dar de baja inscripciones con referencias históricas. El autor administrativo queda separado del receptor del pago y de la firma institucional. El middleware determina el principal y la transacción revalida su sesión antes de aceptar el comando o devolver su resultado previo.
+
+La operación conserva el UUID individual histórico o el identificador reservado `shared-admin` en `payment_receipt_operations.actor_id`. En correcciones financieras nuevas, `evidence_json` guarda el tipo de autoridad, el motivo normalizado, los valores anteriores y los números afectados. La huella y el replay son compatibles con evidencia anterior. El recibo conserva su autor original. [Contrato y validaciones](iterations/2026-11-n2-reconciliation.md)
+
+G4 reserva el UUID y lo vincula a una autoridad efectiva en el journal 024. La escritura confirma la reserva en la misma transacción que el recibo o la corrección. Consulta y cancelación revalidan la autoridad. La cancelación terminal y la escritura comparten el bloqueo de personas, y una consulta sin resultado mantiene el intento pendiente. El navegador conserva el UUID y un marcador fijo. [Validación de G4](iterations/2026-11-n2-reconciliation.md#g4-y-recorrido-de-migraciones)
+
 ## Identidad del producto
 
 OBERON-SYSTEM es el nombre vigente del producto. PRISMA identifica a la institución y permanece en sus documentos históricos y contratos que la referencian. El renombrado técnico del repositorio pertenece a [N3](ROADMAP.md#n3--normalización-de-repositorio-y-cicd).

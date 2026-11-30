@@ -3,17 +3,14 @@ import { Decimal } from 'decimal.js';
 import { z } from 'zod';
 import type { Request } from 'express';
 import type { PaymentInput } from '../shared/domain.js';
-import { peopleTransaction, query, execute, type Connection } from './db.js';
+import { peopleTransaction, query, execute } from './db.js';
 import { AppError } from './errors.js';
-import { authenticateLockedIdentity } from './identity.js';
+import { authorizePayment, type PaymentAuthority } from './payment-authority.js';
 import { paymentInDB } from './services.js';
 import { inspectPaymentSchema } from './payment-schema.js';
 
-export interface PaymentAuthority {
-  kind: 'identity' | 'legacy';
-  owner: string;
-  session: string;
-}
+export type { PaymentAuthority } from './payment-authority.js';
+
 export function paymentKey(req: Request) {
   const values = req.headersDistinct['idempotency-key'];
   const key = z.uuid().safeParse(values?.[0]);
@@ -40,23 +37,6 @@ export function paymentHashV1(p: PaymentInput) {
     )
     .digest('hex');
 }
-async function authorize(db: Connection, actor: PaymentAuthority) {
-  if (!actor) throw new AppError(403, 'Acceso no disponible.');
-  if (actor.kind === 'identity') {
-    const user = await authenticateLockedIdentity(db, actor.session, actor.owner, 'crm', {
-      requireInstitution: true,
-    });
-    if (user?.id !== actor.owner) throw new AppError(403, 'Acceso no disponible.');
-  } else {
-    const rows = await query<{ expires_at: number }>(
-      'SELECT expires_at FROM admin_sessions WHERE token_hash=? FOR UPDATE',
-      [actor.session],
-      db,
-    );
-    if (!rows[0] || Number(rows[0].expires_at) <= Date.now())
-      throw new AppError(401, 'Sesión no disponible.');
-  }
-}
 interface Stored {
   owner_kind: string;
   owner_ref: string;
@@ -72,7 +52,7 @@ export async function paymentCreation(
   cancel = false,
 ) {
   return peopleTransaction(async (db) => {
-    await authorize(db, actor);
+    await authorizePayment(db, actor);
     await inspectPaymentSchema(db, 'registered');
     const [prior] = await query<Stored>(
       'SELECT owner_kind,owner_ref,status,canonical_version,request_hash,original_payment_id FROM payment_creation_operations WHERE operation_id=? FOR UPDATE',
