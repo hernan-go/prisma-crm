@@ -288,6 +288,12 @@ Nunca hacer por defecto:
 - rebase destructivo;
 - cambios de configuración Git.
 
+### Higiene de ramas y worktrees
+
+Tras la integración, el despliegue cuando corresponda y la aceptación, revisar las ramas de trabajo locales y remotas. Registrar el SHA de cada referencia y comprobar si es ancestro de la rama integrada. Si hay commits exclusivos, contrastar parches y contenido posterior para establecer qué se incorporó y qué debe conservarse.
+
+Antes de proponer un retiro, comprobar PR y otras dependencias, referencias documentales u operativas, worktrees asociados y cambios sin publicar. Si hay historial exclusivo o evidencia necesaria, acordar una referencia durable verificable antes de retirar la rama. Con autorización expresa del propietario, eliminar únicamente las referencias y worktrees aprobados mediante las operaciones normales de Git. Detenerse si Git rechaza el retiro y registrar las referencias retiradas y conservadas.
+
 ## 10. Deploy productivo
 
 SiteGround SG-2027 está vinculado a GitHub `main`. El propietario integra y despliega manualmente desde esa rama tras confirmar la CI aprobada del SHA exacto en `main`. Mantener pausado el autodeploy y reconfirmar el estado **PAUSADO** antes de la próxima integración. Rehabilitarlo requiere un control efectivo que impida desplegar sin CI aprobada y una decisión expresa. [Última evidencia](PROJECT_STATE.md)

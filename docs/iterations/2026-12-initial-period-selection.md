@@ -1,6 +1,12 @@
 # Selección inicial del período
 
-02/12/2026. Implementación local sobre el baseline `3a67b01c3ddae7936b5eceb5909f4304ee6122eb`. [Issue #15](https://github.com/hernan-go/prisma-crm/issues/15)
+02/12/2026. Baseline de implementación `3a67b01c3ddae7936b5eceb5909f4304ee6122eb`. [Issue #15](https://github.com/hernan-go/prisma-crm/issues/15)
+
+## Cierre productivo
+
+El commit `e389426b85e247eca0c379a0cd86516133c1a83a` se integró por fast-forward y quedó publicado en `main`. CI candidata y CI de main aprobaron 11/11. El propietario informó que ese SHA se desplegó en SG-2027 el 02/12/2026 a las 02:06 según SiteGround, con salida 0 y smoke productivo aceptado. El despliegue fue sin migraciones. [CI #118](https://github.com/hernan-go/prisma-crm/actions/runs/46807769929) · [CI #119](https://github.com/hernan-go/prisma-crm/actions/runs/46811586878)
+
+El alta y la baja con backend real, el catálogo sin vigente o vacío, el cambio de fecha y la selección desde una ficha de Eventos quedaron fuera de la validación integrada documentada. El alta asíncrona y la pérdida de selección en Forms se acreditaron con React y React Query reales y respuestas HTTP sintéticas. Se conserva el alcance de las pruebas focalizadas previas.
 
 ## Corrección
 
@@ -23,7 +29,7 @@ Resultado local: 70 pruebas aprobadas en cuatro archivos focalizados, typecheck,
 - El selector se observó en tamaños efectivos de 668 × 992, 853 × 888 y 1422 × 1000 CSS px, sin desbordamiento horizontal del documento en los estados inspeccionados. Al terminar se restauró la vista original.
 - Las consultas de programación, resumen y movimientos devolvieron mensajes de error en la UI del laboratorio, cuyo esquema cubre autenticación y períodos. Alta y baja integradas, catálogo sin vigente o vacío, cambio de fecha y selección desde una ficha de Eventos quedaron fuera del recorrido de navegador. Los escenarios de datos controlados mantienen la evidencia automatizada previa.
 
-Dictamen local: **APTO CON CONDICIONES**, para revisión externa del patch. Los escenarios integrados pendientes requieren un entorno sintético preparado y una decisión del propietario antes de integrar.
+Dictamen histórico del corte local: **APTO CON CONDICIONES**, para revisión externa del patch. El cierre productivo posterior consta al inicio del informe y conserva los escenarios integrados residuales.
 
 ### Ajustes tras revisión externa
 

@@ -2,7 +2,7 @@
 
 ## Selección inicial del período
 
-Corrección implementada localmente y validada en el navegador integrado para selección, navegación, recarga y reapertura/cierre. Quedan pendientes revisión externa y decisión de integración. El laboratorio no cubre alta ni baja integradas. [Issue #15](https://github.com/hernan-go/prisma-crm/issues/15) · [Informe de la intervención](iterations/2026-12-initial-period-selection.md)
+Corrección integrada en `e389426`, desplegada y aceptada por el propietario el 02/12/2026. Las validaciones integradas residuales conservan su alcance y evidencia en el informe. [Issue #15](https://github.com/hernan-go/prisma-crm/issues/15) · [Informe de la intervención](iterations/2026-12-initial-period-selection.md)
 
 ## Prioridad operativa al 01/12/2026
 
