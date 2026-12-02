@@ -155,6 +155,7 @@ function renderDashboard(
     financeError?: boolean;
     agendaError?: boolean;
     loading?: boolean;
+    emptyPeriodCatalog?: boolean;
     emptyAgenda?: boolean;
     currentPeriod?: boolean;
   } = {},
@@ -208,7 +209,7 @@ function renderDashboard(
               ],
             },
           },
-          createElement(Dashboard),
+          createElement(Dashboard, { emptyPeriodCatalog: options.emptyPeriodCatalog }),
         ),
       ),
     ),
@@ -225,7 +226,8 @@ it('renderiza agenda aunque fallen las finanzas y viceversa', () => {
 it('expone carga y ausencia de período sin usar datos de otro mes', () => {
   expect(renderDashboard({ loading: true })).toContain('Cargando');
   const empty = renderDashboard({ period: 0 });
-  expect(empty).toContain('Creá un período');
+  expect(empty).toContain('Seleccioná un período.');
+  expect(renderDashboard({ period: 0, emptyPeriodCatalog: true })).toContain('Creá un período');
   expect(empty).toContain('Clima no disponible');
   expect(empty).not.toContain('Total cobrado');
 });

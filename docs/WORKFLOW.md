@@ -180,34 +180,12 @@ Determinar dónde se ejecutan el servidor y el navegador: equipo del propietario
 
 #### C. Iniciar y verificar el servidor
 
-Procedimiento estándar acordado para QA con el navegador integrado:
-
-1. El propietario levanta el servidor local desde VS Code y lo mantiene activo.
-2. Abre la URL de prueba en el navegador integrado de Codex.
-3. Confirma que la página cargó.
-4. Entrega el prompt con el alcance de QA.
-5. Codex controla su propio navegador mediante selección, escritura y clics reales.
-
-Reutilizar el servidor y la pestaña disponibles; no reiniciarlos por rutina.
-Dentro del alcance aprobado, Codex ejecuta autónomamente las pruebas funcionales
-y visuales desde su navegador; los checkpoints son controles internos.
-El propietario levanta PRISMA desde VS Code con el entorno correspondiente.
-La intervención humana se reserva para autenticación, decisiones funcionales,
-bloqueantes materiales y operaciones fuera del alcance. Si se necesita reiniciar
-un laboratorio preparado, solicitar únicamente ese reinicio con su launcher seguro.
-No utilizar Chrome personal, Computer Use externo ni mecanismos alternativos
-sin autorización expresa. Si falla la conexión o el control, detenerse e informar
-URL, entorno y bloqueo concreto; no improvisar reintentos ni cambiar de herramienta.
-Las comprobaciones siguientes sirven para preparar el entorno por el propietario
-o para un diagnóstico expresamente autorizado; no habilitan un fallback automático.
-
-Antes de abrir el navegador:
-
-1. Verificar si el servicio requerido ya está activo. Comprobar su proceso, dirección, interfaz de escucha y puerto; reutilizarlo si es válido.
-2. Si el puerto está ocupado, identificar qué proceso lo utiliza. No finalizar procesos ajenos ni cambiar puertos silenciosamente.
-3. Si falta el servicio, el propietario inicia exclusivamente el necesario desde VS Code y mantiene el proceso activo durante toda la prueba. Para fixtures aislados basta Vite; no iniciar Express ni MySQL innecesariamente.
-4. Verificar mediante HTTP que la URL exacta responde correctamente y corresponde a la página esperada; un `200` del fallback de la SPA no demuestra que exista una ruta QA.
-5. Solo después intentar abrir la página en el navegador y comprobar su conectividad desde ese entorno.
+1. Elegir el entorno sintético más pequeño que acredite el escenario. Si requiere MySQL, acreditar el destino descartable según §6 y sus permisos antes de usarlo.
+2. Verificar proceso, dirección y puerto de cada servicio. Reutilizar servicios y pestañas válidos. Ante un conflicto, identificar el proceso y su pertenencia al laboratorio antes de un apagado controlado. Mantener intactos los procesos ajenos y acordar cualquier cambio de puerto que afecte la prueba.
+3. Iniciar exclusivamente los servicios necesarios. Para fixtures aislados basta Vite. Resolver localmente fallas del launcher y de las credenciales sintéticas, mantener compatibilidad con Windows PowerShell 5.1 cuando corresponda y mantener las credenciales fuera del repositorio y de la evidencia.
+4. Verificar por HTTP la URL exacta y el contenido esperado. Un `200` del fallback de la SPA por sí solo no acredita la página QA. Abrir el navegador integrado, verificar conectividad e iniciar sesión con la cuenta sintética cuando las herramientas lo permitan.
+5. Ejecutar la validación autorizada. Pedir intervención del propietario ante un impedimento real de acceso o control, una decisión funcional o una aceptación visual. Cualquier herramienta alternativa requiere autorización expresa.
+6. Al terminar, apagar de forma controlada los servicios propios que ya no hagan falta, tras verificar su identidad. Confirmar la salida y el estado de los puertos. Registrar qué servicios se conservaron y las limitaciones efectivas de la prueba.
 
 Ejemplo de diagnóstico en PowerShell (no inicia ni finaliza procesos):
 
@@ -217,7 +195,7 @@ $listeners | Select-Object LocalAddress, LocalPort, OwningProcess
 $listeners | ForEach-Object { Get-Process -Id $_.OwningProcess }
 ```
 
-Si no hay un servidor válido, el propietario puede ejecutar desde la raíz del repositorio en una terminal de VS Code que permanezca activa:
+Si el fixture requiere solo Vite y no hay un servidor válido, iniciarlo desde la raíz del repositorio:
 
 ```powershell
 npx vite --host 127.0.0.1 --port 5173 --strictPort
@@ -238,7 +216,7 @@ $response.Content
 
 **QA visual sintética:** Estadísticas dispone de `http://localhost:5173/tests/browser/statistics.html`, con fixtures sintéticos y solicitudes interceptadas. No requiere MySQL ni backend operativo. Para otros módulos, identificar primero en el repositorio si existe una página QA apropiada; no inventar rutas. No usar datos personales ni información financiera real en fixtures o demostraciones.
 
-**Aplicación real:** cuando se necesite integración real, seguir el inicio normal con `private/run-dev.ps1` indicado arriba, respetando el alcance y las reglas de DB de este workflow. No sustituir una prueba funcional de integración por una prueba sintética; informar qué entorno y datos se utilizaron.
+**Aplicación con backend real:** usar un launcher acreditado para el laboratorio sintético y respetar las reglas de DB de este workflow. Registrar el entorno y qué dependencias participaron en cada prueba.
 
 #### E. Elegir el navegador de Codex
 
@@ -255,6 +233,7 @@ Según el alcance de la tarea, comprobar y registrar:
 - Estados de carga, error, vacío y datos parciales, incluida la carga de gráficos cuando existan.
 - Consola JavaScript y solicitudes fallidas, si las herramientas permiten inspeccionarlas; indicar si no se pudieron revisar.
 - Contraste, navegación por teclado, foco visible, nombres y estados accesibles, y preferencia de movimiento reducido. Una revisión básica no equivale a una auditoría completa ni a una prueba con lector de pantalla.
+- Zoom real al 200 % cuando corresponda, con el porcentaje verificado en el navegador. La reducción del viewport solo acredita una prueba responsive. Registrar cualquier control de zoom que la herramienta no permita verificar.
 
 #### G. Manejar bloqueos y reproducir manualmente
 

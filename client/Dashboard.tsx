@@ -257,7 +257,7 @@ export function FinancialSummary({ data: d }: { data: DashboardData }) {
     </>
   );
 }
-export function Dashboard() {
+export function Dashboard({ emptyPeriodCatalog = false }: { emptyPeriodCatalog?: boolean }) {
   const { period, periods } = usePeriod();
   const selected = periods.find((p) => p.id === period);
   const now = useCurrentMinute();
@@ -319,7 +319,11 @@ export function Dashboard() {
             ))}
           </div>
           {!period ? (
-            <Empty>Creá un período con el botón + para comenzar.</Empty>
+            <Empty>
+              {emptyPeriodCatalog
+                ? 'Creá un período con el botón + para comenzar.'
+                : 'Seleccioná un período.'}
+            </Empty>
           ) : (
             <>
               <QueryFeedback query={agenda} label="programación" />

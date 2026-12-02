@@ -1,5 +1,9 @@
 # OBERON-SYSTEM — Estado actual
 
+## Selección inicial del período — implementación local (02/12/2026)
+
+El selector compartido elige el mes calendario vigente en Córdoba al montar el CRM. Un período vigente cerrado queda disponible para consulta. Si falta el vigente, se requiere elección explícita. En el laboratorio sintético se verificaron selección histórica y futura, navegación, recarga, reapertura y cierre. El alta y la baja integradas siguen pendientes. [Issue #15](https://github.com/hernan-go/prisma-crm/issues/15) · [Informe de la intervención](iterations/2026-12-initial-period-selection.md)
+
 ## N2 — Recibos integrada y desplegada (01/12/2026)
 
 El propietario informó integración y despliegue manual de `0e1b55ffa22cf1fad34c3daf8200fe4789e50a66` en SG-2027 a las 02:14 (Argentina), con CI candidata y `main` aprobadas 11/11 y build completado con salida 0. La preview institucional R5 fue aceptada. G1 permanece integrada y desplegada en `25acadc4081abd9734bc834566f0dc29e8ab7074`; CI acreditada 10/10 y smoke productivo de lectura aceptado. Esta actualización documental registra evidencia aportada por el propietario; Codex no consultó GitHub, SiteGround ni producción en este cierre.

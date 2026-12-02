@@ -29,6 +29,7 @@ import {
 import { api } from './api';
 import { ErrorBox, Empty, PageTitle, useDisclosure } from './components';
 import { Dashboard } from './Dashboard';
+import { dashboardDate } from './dashboard-model';
 import { People, PersonDetail } from './People';
 import { Monthly, Agenda, Payments, Configuration } from './Management';
 import { Expenses } from './Expenses';
@@ -212,9 +213,11 @@ function MobileHeader({
   );
 }
 
+type PeriodOption = { id: number; year: number; month: number; status: 'open' | 'closed' };
+
 export default function App() {
   const [collapsed, setCollapsed] = useState(false);
-  const [period, setPeriod] = useState(0);
+  const [selectedPeriod, setPeriod] = useState<number | null>(null);
   const [create, setCreate] = useState(false);
   const [statisticsView, setStatisticsView] = useState<'monthly' | 'annual'>('monthly');
   const [toast, setToast] = useState('');
@@ -252,11 +255,24 @@ export default function App() {
   useEffect(() => {
     mobileMenu.setOpen(false);
   }, [location.key, mobileMenu.setOpen]);
-  const q = useQuery({ queryKey: ['periods'], queryFn: () => api<any[]>('/periods') });
+  const q = useQuery({
+    queryKey: ['periods'],
+    queryFn: () => api<PeriodOption[]>('/periods'),
+    refetchOnMount: 'always',
+  });
+  const periods = q.data;
+  const catalogConfirmed = q.isFetchedAfterMount && q.isSuccess && q.fetchStatus === 'idle';
   useEffect(() => {
-    if (!q.isFetching && q.data && !q.data.some((p) => p.id === period))
-      setPeriod(q.data[0]?.id || 0);
-  }, [q.data, q.isFetching, period]);
+    if (!catalogConfirmed || !periods) return;
+    const { year, month } = dashboardDate(new Date());
+    setPeriod((selected) => {
+      if (selected === null)
+        return periods.find((p) => p.year === year && p.month === month)?.id ?? 0;
+      return periods.some((p) => p.id === selected) ? selected : 0;
+    });
+  }, [catalogConfirmed, periods, q.dataUpdatedAt]);
+  // An explicit choice can arrive before the refreshed catalog after creation.
+  const period = periods?.some((p) => p.id === selectedPeriod) ? (selectedPeriod ?? 0) : 0;
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
     const listener = (e: Event) => {
@@ -378,7 +394,12 @@ export default function App() {
             {location.pathname !== '/know-how' && <ErrorBox error={q.error} />}
             <ReceiptRecovery />
             <Routes location={holdKnowledge ? heldLocation : location}>
-              <Route path="/" element={<Dashboard />} />
+              <Route
+                path="/"
+                element={
+                  <Dashboard emptyPeriodCatalog={catalogConfirmed && periods?.length === 0} />
+                }
+              />
               <Route path="/personas" element={<People />} />
               <Route path="/personas/:id" element={<PersonDetail />} />
               <Route path="/importar-forms" element={<FormsImport />} />

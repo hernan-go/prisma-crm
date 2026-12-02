@@ -211,7 +211,7 @@ export function FormsImport() {
                 </Field>
               ))}
             </div>
-            <button disabled={load.isPending} onClick={() => load.mutate(true)}>
+            <button disabled={!period || load.isPending} onClick={() => load.mutate(true)}>
               Aplicar mapeo y reiniciar revisión
             </button>
           </details>

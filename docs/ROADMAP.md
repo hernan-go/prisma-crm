@@ -1,5 +1,9 @@
 # OBERON-SYSTEM — Roadmap
 
+## Selección inicial del período
+
+Corrección implementada localmente y validada en el navegador integrado para selección, navegación, recarga y reapertura/cierre. Quedan pendientes revisión externa y decisión de integración. El laboratorio no cubre alta ni baja integradas. [Issue #15](https://github.com/hernan-go/prisma-crm/issues/15) · [Informe de la intervención](iterations/2026-12-initial-period-selection.md)
+
 ## Prioridad operativa al 01/12/2026
 
 G1 está desplegada y el smoke de lectura fue aceptado. Se conserva el seguimiento del primer cobro legítimo y de N1.2 — continuidad operativa. N1.3 — seguridad de acceso administrativo sigue parcialmente pendiente. El propietario difirió Google OAuth administrativo. Quedan pendientes la QA de identidad individual en navegador y los controles de seguridad aún sin acreditar; se evalúan según el alcance afectado de cada trabajo futuro. [Estado y pendientes](PROJECT_STATE.md#n11--g1-desplegada-en-sg-2027-29112026)

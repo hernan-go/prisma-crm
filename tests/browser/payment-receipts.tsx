@@ -11,6 +11,15 @@ import type {
 import '../../client/styles.css';
 import Decimal from 'decimal.js';
 
+// Keep the historical November catalog, payments and receipts on the same calendar.
+if (typeof window.Date !== 'undefined') {
+  window.Date = new Proxy(window.Date, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length ? args : ['2026-11-26T15:00:00Z'], newTarget);
+    },
+  });
+}
+
 const scenario = new URLSearchParams(location.search);
 const person = {
   id: 1,
@@ -202,10 +211,19 @@ window.fetch = async (input, init) => {
   if (path === '/api/accounts') return Response.json(people.map(accountFor));
   if (path === '/api/payments' && method === 'GET') return Response.json(payments);
   if (path === '/api/periods/1/memberships') {
+    const personId = url.searchParams.get('person_id');
+    if (personId) return Response.json(people.filter(({ id }) => String(id) === personId));
     return Response.json(people.slice(1, 5).map(({ id }) => ({ id, telefono: `341000000${id}` })));
   }
   const owner = people.find(({ id }) => path === `/api/people/${id}`);
-  if (owner) return Response.json(owner);
+  if (owner)
+    return Response.json({
+      ...owner,
+      accounts: [{ ...accountFor(owner), year: 2026, month: 11 }],
+      payments: payments
+        .filter(({ person_id }) => person_id === owner.id)
+        .map((payment) => ({ ...payment, year: 2026, month: 11 })),
+    });
   if (['/api/enrollments', '/api/activities'].includes(path)) return Response.json([]);
   if (path.startsWith('/api/payment-receipts') && scenario.has('forbidden'))
     return fail(403, 'Requiere sesión administrativa individual.');

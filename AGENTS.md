@@ -22,7 +22,7 @@ Leer además cuando corresponda:
 - `main` es la rama productiva. El propietario controla la integración, el push y el despliegue manual posterior a CI aprobada. [WORKFLOW §10](docs/WORKFLOW.md#10-deploy-productivo)
 - Nunca hacer `force push`, rebase destructivo, reset destructivo ni cambios de configuración Git.
 - Codex ejecuta autónomamente las tareas técnicas aprobadas; los checkpoints son internos. El propietario conserva staging, commits, push, integración y despliegue; cualquier excepción Git exige autorización expresa. Conventional Commits solo en inglés.
-- El propietario levanta la aplicación y Codex reutiliza ese entorno. Procedimientos: `docs/WORKFLOW.md`, secciones 7 y 9.
+- Codex prepara, acredita, inicia y gestiona autónomamente los laboratorios sintéticos y su QA autorizada. Pedir intervención al propietario ante impedimentos reales, decisiones funcionales o aceptación visual. [WORKFLOW §7](docs/WORKFLOW.md#7-desarrollo-local)
 - Producción y SiteGround no se modifican desde Codex. Los cambios productivos de DB son manuales y guiados.
 - Nunca mostrar ni registrar secretos reales.
 - Las reglas de cierre, conservación de evidencia, recuperación y retiros operativos viven en [WORKFLOW, secciones 11–13](docs/WORKFLOW.md#11-cierre-operativo-y-recuperaci%C3%B3n); evitar duplicarlas acá.
