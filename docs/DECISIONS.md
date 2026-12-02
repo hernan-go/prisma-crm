@@ -1,11 +1,17 @@
 # OBERON-SYSTEM — Decisiones de producto y arquitectura
 
-## Vigencia operativa al 29/11/2026
+## Vigencia operativa al 01/12/2026
 
 - **Administración.** El propietario acepta temporalmente la autoridad administrativa compartida por instalación. En G1, el servidor determina y revalida la autoridad efectiva para las operaciones de alta de pagos, sin atribución a una persona. El acceso compartido no otorga acceso al módulo educativo administrativo. Google OAuth administrativo queda diferido. La aceptación de Google Login del 13/11 conserva su alcance histórico.
 - **Apertura.** Habilitar acceso a terceros y activar la PWA requieren evaluaciones y aprobaciones de seguridad independientes. El portal educativo permanece deshabilitado. El despliegue de G1 y la aprobación de N2 no habilitan ninguna apertura.
 - **Git y producción.** D001 se conserva como antecedente. Rige el [workflow de Git y despliegue](WORKFLOW.md#9-git) con integración y publicación bajo control del propietario. El push a `main` y el despliegue manual posterior a CI son pasos separados.
 - **Migraciones.** Sigue vigente la inmutabilidad de D002. Su numeración e indicaciones de pruebas en bases conservadas corresponden al corte histórico. Rigen el [inventario y procedimiento productivo](PRODUCTION_MIGRATIONS.md) y la [validación DB aislada](WORKFLOW.md#6-tests-db).
+
+## OBERON-CODEX-08 — política operativa permanente aprobada (01/12/2026)
+
+El propietario aprueba centralizar en [WORKFLOW](WORKFLOW.md#11-cierre-operativo-y-recuperaci%C3%B3n) el cierre de iteración, conservación de evidencia, limpieza de residuos y worktrees, recuperación y retención de builds vigentes/anteriores según compatibilidad. Antes de retirar originales, preservar la evidencia necesaria; no usar `--force` salvo excepción expresa, delimitada y acreditada. Mantener backups recuperables, verificación de restauración y custodia independiente de los medios, sin registrar secretos.
+
+Al integrar migraciones, coordinar numeración, reconciliar el inventario real y exigir preflight/CI que detecten huecos y cambios de DDL histórico. Mantener checklist de nombres de variables y estado de configuración, sin valores. Agrupar operaciones seguras en bloques homogéneos pequeños; si el sandbox las impide, ofrecer pasos manuales acotados. Evitar controles redundantes y no bloquear funcionalidad por mantenimiento no crítico. Despliegue manual desde GitHub `main` tras CI del SHA integrado y reconfirmación de autodeploy pausado. No se implementan controles ejecutables en esta decisión documental.
 
 ## OBERON-CODEX-01 — decisiones aprobadas
 
@@ -20,9 +26,9 @@ Estas decisiones registran la aprobación del propietario. D1 define el alcance 
 | D5 | Recuperación persistente mediante referencias opacas, sin guardar payload, PII ni secretos en almacenamiento persistente del navegador. |
 | D6 | Entrega funcional integral de recibos PWA-5B + PWA-5C. |
 
-D4 se implementó para las correcciones financieras de N2. D4.1 fue aprobada por el propietario e implementada en la candidata local para emisión, consulta, historial, anulación, sustitución y recuperación bajo autoridad compartida. El módulo educativo mantiene su autorización individual.
+D4 se implementó para las correcciones financieras de N2. D4.1 fue aprobada por el propietario e implementada para emisión, consulta, historial, anulación, sustitución y recuperación bajo autoridad compartida. El módulo educativo mantiene su autorización individual.
 
-## N2 — cierre R5 (30/11/2026)
+## N2 — aprobación de diseño R5 (30/11/2026)
 
 El propietario aprobó el diseño institucional R5. El pulido estético menor queda diferido a una futura iteración UX/UI. Los importes por actividad se excluyen por decisión del propietario. Google OAuth administrativo sigue diferido. [Cierre de N2](iterations/2026-11-n2-reconciliation.md)
 

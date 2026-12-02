@@ -1,10 +1,12 @@
 # OBERON-SYSTEM — Estado actual
 
-## N2 — candidata local de recibos (30/11/2026)
+## N2 — Recibos integrada y desplegada (01/12/2026)
 
-R5 quedó implementada y probada localmente dentro del alcance del cierre. GPT completó la revisión externa y el propietario aprobó el diseño institucional. Incluye emisión, historial, exportación A5 y recuperación persistente. El pulido estético menor queda para una futura iteración UX/UI. Se excluyen los importes por actividad por decisión del propietario. Google OAuth administrativo sigue diferido.
+El propietario informó integración y despliegue manual de `0e1b55ffa22cf1fad34c3daf8200fe4789e50a66` en SG-2027 a las 02:14 (Argentina), con CI candidata y `main` aprobadas 11/11 y build completado con salida 0. La preview institucional R5 fue aceptada. G1 permanece integrada y desplegada en `25acadc4081abd9734bc834566f0dc29e8ab7074`; CI acreditada 10/10 y smoke productivo de lectura aceptado. Esta actualización documental registra evidencia aportada por el propietario; Codex no consultó GitHub, SiteGround ni producción en este cierre.
 
-CI, integración, instalación de recursos privados, migración 024 y despliegue siguen pendientes. Producción corresponde al cierre de G1. [Validaciones y observaciones de QA](iterations/2026-11-n2-reconciliation.md#validación-final--oberon-codex-06-30112026)
+Según el propietario, 001–025 están aplicadas y registradas; 024 se aplicó después de 025. El DDL histórico permanece inmutable y 025 conserva su excepción de exclusividad ya delimitada. El respaldo recuperable del SQL pre-024 y los recursos institucionales vigentes fueron verificados; las copias externas se confirmaron por el propietario. Esos recursos no equivalen a los originales históricos.
+
+Quedan pendientes la primera emisión legítima, numeración, histórico y exportación observables, y QA residual de zoom real al 200 %, retorno de foco, recuperación integrada con backend real, impresión física, `no-store` y denegación no autorizada. No se declaran aprobadas sin evidencia. Google OAuth administrativo sigue diferido; importes por actividad excluidos y pulido estético menor diferido a UX/UI. [Cierre y evidencia de QA](iterations/2026-11-n2-reconciliation.md#oberon-codex-08--cierre-documental-01122026)
 
 ## N1.1 — G1 desplegada en SG-2027 (29/11/2026)
 
@@ -12,11 +14,11 @@ G1 fue aprobada, implementada y probada. El propietario la integró por avance r
 
 El propietario acreditó el despliegue manual de ese SHA en SG-2027 el 29/11, con estado **COMPLETADO**, salida 0 y smoke de lectura aceptado. La primera alta productiva legítima queda pendiente de observación. [Cierre de iteración](iterations/2026-11-n1-payment-idempotency.md)
 
-- **Esquema productivo.** Consultá el [inventario de migraciones](PRODUCTION_MIGRATIONS.md#estado-productivo-al-29112026).
-- **Publicación.** La pausa del autodeploy se acreditó antes del último despliegue. Falta reconfirmarla antes de la próxima integración. [Flujo vigente](WORKFLOW.md#10-deploy-productivo)
-- **Continuidad.** Pendientes el modo mantenimiento o solo lectura con drenaje, el cifrado de respaldos y la verificación de restauración en un entorno aislado. [Procedimiento de respaldo y ventana](PRODUCTION_MIGRATIONS.md#respaldo-y-ventana)
-- **N1.3 — seguridad de acceso administrativo.** Parcialmente pendiente. Sigue vigente el modelo administrativo compartido temporal y Google OAuth administrativo queda diferido. Quedan pendientes la QA de identidad individual en navegador y los controles de seguridad aún sin acreditar. El portal sigue deshabilitado y se mantienen los controles separados para aperturas externas y PWA. Estos pendientes no bloquean de forma general el desarrollo de N2. [Decisiones vigentes](DECISIONS.md#vigencia-operativa-al-29112026)
-- **Recibos.** R6.1 permanece preservada en el checkpoint local `dcf2fb87a1a105b4383a19848757d81d89b9a0a1`, sin integración ni despliegue. [N2](ROADMAP.md#n2--recibos)
+- **Esquema productivo.** Consultá el [inventario de migraciones](PRODUCTION_MIGRATIONS.md#estado-productivo-al-01122026).
+- **Publicación.** El autodeploy permanece pausado según el último estado conocido; requiere reconfirmación antes de integrar. El handoff no acredita una verificación específica para esta intervención. [Flujo vigente](WORKFLOW.md#10-deploy-productivo)
+- **Continuidad.** Siguen pendientes la habilitación/verificación de modo mantenimiento o solo lectura con drenaje, el cifrado de respaldos y una restauración aislada completa de la base. El propietario informó respaldo recuperable de SQL pre-024 y recursos institucionales vigentes; esto no resuelve esos controles ni acredita la restauración completa. La custodia independiente de medios de recuperación también debe mantenerse. [Procedimiento de respaldo y ventana](PRODUCTION_MIGRATIONS.md#respaldo-y-ventana)
+- **N1.3 — seguridad de acceso administrativo.** Parcialmente pendiente. Sigue vigente el modelo administrativo compartido temporal y Google OAuth administrativo queda diferido. Quedan pendientes la QA de identidad individual en navegador y los controles de seguridad aún sin acreditar. El portal sigue deshabilitado y se mantienen los controles separados para aperturas externas y PWA. Estos pendientes se evalúan según el alcance afectado. [Decisiones vigentes](DECISIONS.md#vigencia-operativa-al-01122026)
+- **Recibos.** N2 está integrada y desplegada en el SHA indicado arriba; la observación de primera emisión legítima sigue pendiente. [N2](ROADMAP.md#seguimiento-n2--recibos)
 - **N3.** Vinculación GitHub–SiteGround, CI y publicación controlada acreditadas. Pendientes de normalización, renombrado y protección de `main` en el [roadmap](ROADMAP.md#n3--normalización-de-repositorio-y-cicd).
 
 Los cortes siguientes son históricos. Los SHA anteriores, las configuraciones de hosting y las afirmaciones de alcance local corresponden a sus fechas.
@@ -45,7 +47,7 @@ verificada por GPT según el informe del propietario; no es una verificación nu
 de Codex. [#13](https://github.com/hernan-go/prisma-crm/issues/13) abierta, diseño V3
 y flujo híbrido aprobados. Ampliación de cuentas administrativas descartada.
 
-La secuencia prevista en ese corte quedó actualizada en [N2 — Recibos](ROADMAP.md#n2--recibos).
+La secuencia prevista en ese corte quedó actualizada en [N2 — Recibos](ROADMAP.md#seguimiento-n2--recibos).
 
 La aprobación productiva no certifica accesibilidad integral ni resuelve las
 observaciones históricas de QA; zoom exacto 200 % no acreditado por Codex.

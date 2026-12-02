@@ -2,19 +2,21 @@
 
 Fuente operativa para preparar y ejecutar migraciones productivas. Toda ejecución requiere autorización específica. El DDL aplicado es inmutable.
 
-## Estado productivo al 29/11/2026
+## Estado productivo al 01/12/2026
 
-En SG-2027, el propietario acreditó `001.sql`–`023.sql` y `025.sql` aplicadas y registradas. `024.sql` (recibos) permanece pendiente. El historial conserva nombres y fechas efectivas. No repetir el DDL ni el registro de migraciones aplicadas.
+Según el cierre del propietario del 01/12/2026, SG-2027 tiene `001.sql`–`025.sql` aplicadas y registradas; `024.sql` se aplicó después de `025.sql`. Codex no consultó producción para este cierre documental. El historial conserva nombres y fechas efectivas. No repetir DDL ni registro de migraciones aplicadas.
 
 ### Cierre de 025 — alta y cancelación de intenciones de pago
 
 Se aplicó manualmente el DDL versionado de 025. El operador registró el nombre exacto una sola vez después de aceptar el postflight. Se verificaron la estructura InnoDB, la clave UUID, la restricción terminal y la conservación de la información financiera. [Evidencia de la versión](iterations/2026-11-n1-payment-idempotency.md#migración-y-evidencia)
 
-Para 025, una migración aditiva, el propietario autorizó por excepción la suspensión de uso coordinada entre los operadores. Según su comprobación, no hubo escrituras durante la ventana. El bloqueo técnico completo quedó sin acreditar. La excepción se limita a 025. Las próximas migraciones, incluida 024, requieren su propia evaluación, mecanismo de exclusividad y autorización según el procedimiento general.
+Para 025, una migración aditiva, el propietario autorizó por excepción la suspensión de uso coordinada entre los operadores. Según su comprobación, no hubo escrituras durante la ventana. El bloqueo técnico completo quedó sin acreditar. La excepción se limita a 025. En ese corte, 024 era la siguiente migración prevista y se indicó que requería evaluación, exclusividad y autorización propias. Esta referencia es histórica: 024 fue aplicada posteriormente y su estado vigente consta arriba; no repetirla.
 
-### Procedimiento de 024 para N2
+### Cierre de 024 para N2
 
-Preparado el 30/11/2026 para revisión y ejecución manual del propietario. En el recorrido aislado 023 → 025 → 024, el runner rechazó un parcial de 024, comprobó la estructura G1 y conservó el registro y la fecha de 025. SG-2027 ya tiene 023 y 025 según el cierre del propietario. La única ejecución prevista es 024. [Evidencia y huellas](iterations/2026-11-n2-reconciliation.md#migraciones-y-entorno)
+El procedimiento se preparó el 30/11/2026. El propietario informó su aplicación y registro después de 025 el 01/12/2026. En el recorrido aislado 023 → 025 → 024, el runner rechazó un parcial de 024, comprobó la estructura G1 y conservó el registro y la fecha de 025. No repetir la migración. [Evidencia y huellas](iterations/2026-11-n2-reconciliation.md#migraciones-y-entorno)
+
+Los pasos siguientes documentan el procedimiento preparado antes de su ejecución y se conservan como registro histórico; ya no son instrucciones para repetir 024.
 
 1. **Fijá procedencia y destino.** Identificá el SHA publicado de la candidata, el archivo inmutable server/migrations/024.sql (SHA-256 a0d053e1c43be985415bec64069284472f1b88bdaba2ad34bcd633376cba381c) y 025.sql como referencia (12131c7fd572b6d181842ce151b25d7d2f32f236b07831e0e61dfc5d73556f42). Calculá sobre los bytes aprobados, preservando LF. Verificá pausa de autodeploy, CI y orden esquema → código N2. Validá versión, host, puerto, UUID y base activa según [Destino y contexto](#destino-y-contexto), antes de cada escritura y ante reconexiones.
 2. **Preflight de solo lectura.** En el esquema confirmado, comprobá una fila por cada archivo 001–023 y 025, ninguna 024 ni discrepancias. Conservá las fechas de 023 y 025. Compará SHOW CREATE TABLE de payment_creation_operations contra 025 y los controles de inspectPaymentSchema en fase registered. Debe ser InnoDB/ascii_bin, con las ocho columnas definidas, PK exclusiva operation_id y CHECK terminal payment_operation_terminal aplicado. Registrá conteos de estados G1 y de pagos y cuentas durante la ventana, sin extraer datos sensibles. Comprobá que payments.id y monthly_accounts.id sean INT UNSIGNED indexados en InnoDB y compatibles con las FK. Ambos objetos payment_receipts y payment_receipt_operations y los tres triggers de 024 deben estar ausentes, incluyendo colisiones de nombres de triggers en el esquema. Confirmá espacio, permisos de CREATE, REFERENCES, TRIGGER, metadatos y registro, capacidad de definir los triggers en el servidor efectivo y ausencia de bloqueos de metadatos. Si ya existe un objeto de 024 o el registro presenta diferencias, detené la ejecución normal e inventariá el estado.
@@ -132,7 +134,7 @@ Ante fallo, timeout o desconexión:
 
 ### Código y DB son recuperaciones distintas
 
-La recuperación de código mantiene el esquema aplicado. Verificar compatibilidad y contemplar las intenciones pendientes. Si se recupera una versión que elude el contrato de idempotencia de G1, mantener suspendidas las altas manuales afectadas hasta restablecer una versión compatible. Cuando existan recibos emitidos, aplicar la misma suspensión a las operaciones financieras cuyas guardas de recibos no respete la versión recuperada. Si se requiere recuperar una base, preservar pagos y operaciones en un mismo punto consistente y conciliar resultados posteriores. Un fallo de build no justifica restaurar toda la DB. Conservar los dos builds más recientes según [WORKFLOW §11](WORKFLOW.md#11-siteground--inodos). La capacidad de reactivación directa de un build conservado sigue sin acreditarse. Para recuperar código, seguir la política de revert y rebuild autorizados de esa sección. Cambios de autenticación, secretos, bootstrap o roles no son reparaciones implícitas de una migración.
+La recuperación de código mantiene el esquema aplicado. Verificar compatibilidad y contemplar las intenciones pendientes. Si se recupera una versión que elude el contrato de idempotencia de G1, mantener suspendidas las altas manuales afectadas hasta restablecer una versión compatible. Cuando existan recibos emitidos, aplicar la misma suspensión a las operaciones financieras cuyas guardas de recibos no respete la versión recuperada. Si se requiere recuperar una base, preservar pagos y operaciones en un mismo punto consistente y conciliar resultados posteriores. Un fallo de build no justifica restaurar toda la DB. Conservar los builds vigentes y anteriores compatibles según [WORKFLOW §11](WORKFLOW.md#11-cierre-operativo-y-recuperaci%C3%B3n). La capacidad de reactivación directa de un build conservado sigue sin acreditarse. Para recuperar código, seguir la política de revert y rebuild autorizados de esa sección. Cambios de autenticación, secretos, bootstrap o roles no son reparaciones implícitas de una migración.
 
 ## F. Evidencia histórica y límites
 

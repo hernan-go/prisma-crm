@@ -1,12 +1,12 @@
 # OBERON-SYSTEM — Roadmap
 
-## Prioridad operativa al 29/11/2026
+## Prioridad operativa al 01/12/2026
 
-G1 está desplegada y el smoke de lectura fue aceptado. Se conserva el seguimiento del primer cobro legítimo y de N1.2 — continuidad operativa. N1.3 — seguridad de acceso administrativo sigue parcialmente pendiente. El propietario difirió Google OAuth administrativo. Quedan pendientes la QA de identidad individual en navegador y los controles de seguridad aún sin acreditar. Estos pendientes se evalúan según el alcance afectado y no bloquean de forma general el desarrollo de N2. [Estado y pendientes](PROJECT_STATE.md#n11--g1-desplegada-en-sg-2027-29112026)
+G1 está desplegada y el smoke de lectura fue aceptado. Se conserva el seguimiento del primer cobro legítimo y de N1.2 — continuidad operativa. N1.3 — seguridad de acceso administrativo sigue parcialmente pendiente. El propietario difirió Google OAuth administrativo. Quedan pendientes la QA de identidad individual en navegador y los controles de seguridad aún sin acreditar; se evalúan según el alcance afectado de cada trabajo futuro. [Estado y pendientes](PROJECT_STATE.md#n11--g1-desplegada-en-sg-2027-29112026)
 
-## N2 — Recibos
+## Seguimiento N2 — Recibos
 
-N2 comprende PWA-5B y PWA-5C. R5 está implementada y probada localmente dentro del alcance del cierre y el diseño institucional fue aprobado por el propietario. La recuperación persistente y el recorrido 023 → 025 → 024 tienen evidencia de laboratorio. Siguen pendientes CI, cierre de los controles de QA indicados, integración y despliegue. El pulido menor queda para UX/UI. Los importes por actividad quedaron excluidos por decisión del propietario. El portal conserva sus controles de apertura independientes. [Cierre de N2](iterations/2026-11-n2-reconciliation.md)
+N2 (PWA-5B y PWA-5C) está integrada y desplegada en el SHA `0e1b55ffa22cf1fad34c3daf8200fe4789e50a66`, según el propietario. CI candidata y main: 11/11; build manual: salida 0. La primera emisión legítima, numeración, histórico y exportación quedan pendientes de observación, junto con los controles QA residuales de [cierre](iterations/2026-11-n2-reconciliation.md#oberon-codex-08--cierre-documental-01122026). PWA-6 Facilitadores sigue como próximo desarrollo y requiere delimitación y aprobación de alcance; PWA-7 Participantes queda después. No iniciar ninguna por este cierre. Issue #14 y decisiones aprobadas se conservan. El pulido menor queda para UX/UI; importes por actividad excluidos. El portal mantiene controles de apertura independientes.
 
 ## N3 — Normalización de repositorio y CI/CD
 

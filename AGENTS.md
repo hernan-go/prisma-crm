@@ -25,6 +25,7 @@ Leer además cuando corresponda:
 - El propietario levanta la aplicación y Codex reutiliza ese entorno. Procedimientos: `docs/WORKFLOW.md`, secciones 7 y 9.
 - Producción y SiteGround no se modifican desde Codex. Los cambios productivos de DB son manuales y guiados.
 - Nunca mostrar ni registrar secretos reales.
+- Las reglas de cierre, conservación de evidencia, recuperación y retiros operativos viven en [WORKFLOW, secciones 11–13](docs/WORKFLOW.md#11-cierre-operativo-y-recuperaci%C3%B3n); evitar duplicarlas acá.
 
 ## 3. Bases de datos locales
 

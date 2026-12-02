@@ -6,15 +6,15 @@ El alta manual de pagos requiere un cliente actualizado y una clave por intenci�
 
 Administración interna de personas, inscripciones mensuales, talleres, pagos, gastos y eventos especiales. Aplicación React y API Express con MySQL. No usa PHP, microservicios ni Docker en producción.
 
-La candidata local de recibos incorpora emisión, consulta por número, anulación y sustitución para la autoridad administrativa compartida o individual. La autoridad compartida también puede corregir pagos o quitar inscripciones con recibos históricos, con motivo y auditoría transaccional. Ante un resultado incierto, usá **Verificar operación** o **Cancelar intento** con la misma autoridad. El navegador conserva el UUID para recuperar el resultado al volver a ingresar. La migración 024 sigue pendiente en producción. [Reconciliación de N2](docs/iterations/2026-11-n2-reconciliation.md).
+N2 — Recibos está integrada y desplegada en SG-2027 desde `main` (`0e1b55ffa22cf1fad34c3daf8200fe4789e50a66`), según el cierre del propietario del 01/12/2026. Incluye emisión, consulta por número, anulación y sustitución para autoridad compartida o individual, además de recuperación persistente. La migración 024 está aplicada y registrada después de 025. La primera emisión legítima, numeración, histórico y exportación quedan pendientes de observación. Ante un resultado incierto, usá **Verificar operación** o **Cancelar intento** con la misma autoridad. [Reconciliación de N2](docs/iterations/2026-11-n2-reconciliation.md).
 
 ## Estado y alcance
 
 Implementa personas con archivo lógico y contacto de emergencia; períodos vacíos; actividades con días configurables; múltiples horarios; agenda filtrada; cuentas manuales, pagos divididos, deuda y saldo a favor; dashboard; Gastos Período con recurrentes e independencia mensual; Eventos Especiales; Estadísticas mensuales y anuales; Know-How empresarial con propuestas controladas; importador XLSX/CSV con mapeo, revisión, duplicados y transacciones.
 
-El acceso administrativo vigente usa una autoridad compartida temporal, aceptada por el propietario. El acceso compartido excluye el módulo educativo administrativo. Google OAuth administrativo queda diferido. El portal educativo sigue deshabilitado y la apertura de accesos externos tiene controles de seguridad propios. [Decisiones de acceso](docs/DECISIONS.md#vigencia-operativa-al-29112026)
+El acceso administrativo vigente usa una autoridad compartida temporal, aceptada por el propietario. El acceso compartido excluye el módulo educativo administrativo. Google OAuth administrativo queda diferido. El portal educativo sigue deshabilitado y la apertura de accesos externos tiene controles de seguridad propios. [Decisiones de acceso](docs/DECISIONS.md#vigencia-operativa-al-01122026)
 
-G1 está desplegada en SG-2027 con smoke de lectura aceptado. Sigue pendiente observar el primer cobro legítimo. N2 — Recibos es la próxima entrega funcional. [Estado operativo](docs/PROJECT_STATE.md) · [Prioridades](docs/ROADMAP.md)
+G1 y N2 están desplegadas en SG-2027. Sigue pendiente observar el primer cobro legítimo de G1 y la primera emisión legítima de N2, junto con numeración, histórico y exportación. [Estado operativo](docs/PROJECT_STATE.md) · [Prioridades](docs/ROADMAP.md)
 
 Incluye pagos parciales a facilitadores por actividad y período y un asesor empresarial consultivo mediante MCP privado, sin escritura económica autónoma. El alcance actual excluye registro público, acceso educativo operativo, Inglés, inversiones generales y copia automática de inscripciones. [Arquitectura](docs/ARCHITECTURE.md)
 

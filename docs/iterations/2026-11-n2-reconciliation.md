@@ -1,8 +1,8 @@
 # N2 — Reconciliación técnica de recibos
 
-## Dictamen al 30/11/2026
+## Dictamen al 01/12/2026
 
-Apta para revisión de release y CI, con observaciones de QA. GPT completó la revisión externa y el propietario aprobó definitivamente el diseño institucional R5. La implementación está cerrada. La publicación, integración y el despliegue siguen pendientes. La habilitación productiva requiere el procedimiento de 024, los recursos privados y la aceptación de los controles pendientes.
+N2 está integrada y desplegada en producción según el propietario. El diseño institucional R5 fue aprobado el 30/11/2026 y la implementación está cerrada. El cierre documental de esta intervención corresponde al 01/12/2026. La primera emisión legítima, numeración, histórico y exportación quedan pendientes de observación; la QA residual sigue abierta según este informe. Los hechos de integración, CI y despliegue proceden del handoff del propietario y no fueron consultados independientemente por Codex en este cierre.
 
 ## Procedencia y reconciliación
 
@@ -19,7 +19,7 @@ Se reconciliaron seis solapamientos de texto en CI, su inventario de suites, REA
 
 ## Migraciones y entorno
 
-Producción según el propietario: 001–023 y 025 aplicadas, 024 pendiente. El runner mantiene el preflight de 024 y la inspección de 025. Se materializaron los bytes LF del blob 025 en N2 porque el checkout inicial usaba CRLF. El contenido Git de 025 es idéntico al baseline.
+Producción según el propietario al 01/12/2026: 001–025 aplicadas y registradas; 024 se aplicó después de 025. El runner conserva el preflight y la inspección. Se materializaron los bytes LF del blob 025 en N2 porque el checkout inicial usaba CRLF. El contenido Git de 025 es idéntico al baseline.
 
 | Archivo | SHA-256                                                            |
 | ------- | ------------------------------------------------------------------ |
@@ -70,9 +70,23 @@ G4.1 se verificó con typecheck, `git diff --check` y 6/6 pruebas focalizadas de
 
 ## Pendientes y riesgos residuales
 
-Pendientes CI de la candidata publicada, integración, recursos originales en SG-2027, verificación de restauración aislada, migración 024 y despliegue. Quedan el control real al 200 %, la observación de retorno de foco, la verificación integrada con backend real y la impresión física cuando corresponda. La aceptación de R5 cierra el diseño gráfico. El pulido estético menor se difiere a una futura iteración UX/UI. Los importes por actividad quedaron excluidos por decisión del propietario y Google OAuth administrativo quedó diferido.
+Recursos originales históricos no equivalen al paquete institucional vigente; la restauración aislada de la base completa y la custodia independiente de medios siguen como controles de continuidad. Quedan el zoom real al 200 %, retorno de foco, recuperación integrada con backend real, impresión física cuando corresponda, `Cache-Control: no-store` y denegación no autorizada. No hay evidencia nueva que permita marcarlos aprobados. La aceptación de R5 cierra el diseño gráfico. El pulido estético menor se difiere a UX/UI. Los importes por actividad quedaron excluidos y Google OAuth administrativo sigue diferido.
 
-La limpieza del almacenamiento local pierde el acceso desde ese navegador a los UUID pendientes. Una reserva cuya respuesta no llega puede quedar registrada sin escritura financiera asociada. Los originales, versiones históricas y copias privadas se conservan con los registros emitidos. [Operación de 024 y recuperación](../PRODUCTION_MIGRATIONS.md#procedimiento-de-024-para-n2)
+La limpieza del almacenamiento local pierde el acceso desde ese navegador a los UUID pendientes. Una reserva cuya respuesta no llega puede quedar registrada sin escritura financiera asociada. Los originales, versiones históricas y copias privadas se conservan con los registros emitidos. [Cierre y procedimiento histórico de 024](../PRODUCTION_MIGRATIONS.md#cierre-de-024-para-n2)
+
+## OBERON-CODEX-08 — cierre documental (01/12/2026)
+
+**Dictamen inicial de Codex: APTO CON OBSERVACIONES para revisión externa.** Este dictamen precede las condiciones de revisión externa. El cierre documental definitivo de OBERON-CODEX-08 se registra tras resolverlas en esta sección. Se reconciliaron los estados documentales con el handoff del propietario y se formalizó la política operativa aprobada en principio. No se repitió la limpieza D2–D6 ni las pruebas funcionales acreditadas.
+
+- **G1/N1.** Integrada y desplegada el 29/11/2026 en `25acadc4081abd9734bc834566f0dc29e8ab7074`; CI 10/10 y smoke productivo de lectura aceptado. Primer cobro legítimo pendiente.
+- **N2.** Integrada y desplegada el 01/12/2026 a las 02:14 (Argentina) en `0e1b55ffa22cf1fad34c3daf8200fe4789e50a66`, según el propietario. CI candidata y `main` 11/11; despliegue manual con salida 0; preview institucional R5 aceptada. Primera emisión legítima, numeración, histórico y exportación pendientes de observación.
+- **Esquema/recursos.** El propietario informa 001–025 aplicadas y registradas, 024 posterior a 025; respaldo recuperable de SQL pre-024 y recursos institucionales vigentes verificado; copias externas confirmadas. Esto no acredita los originales históricos. Continúan pendientes el modo mantenimiento o solo lectura con drenaje, el cifrado de respaldos y la restauración aislada completa de la base.
+- **Limpieza.** D2–D6 concluidas por el propietario: retiro de 11 laboratorios, tres worktrees secundarios y residuos/intermedios; evidencias seleccionadas y 16 patches preservados y verificados; registros sintéticos N1 R1/R2 descartados con autorización; ramas y commits conservados. La excepción puntual de `worktree remove --force` en N2 quedó delimitada por igualdad del objeto Git de 025 en archivo, índice y HEAD. Un worktree principal limpio al cierre previo. En SiteGround se retiró el build antiguo `9701c0b`; permanecen `0e1b55f` y `25acadc`. Autodeploy pausado según el estado anterior; reconfirmar antes de la próxima integración.
+- **QA residual.** Zoom real 200 %, retorno de foco, recuperación integrada con backend real, impresión física, no-store y denegación no autorizada quedan pendientes. Las pruebas funcionales acreditadas y la preview aceptada se reutilizan sin repetirlas.
+- **Política.** WORKFLOW centraliza cierre operativo, evidencia, limpieza, excepción force, backups/restauración/custodia, coordinación de migraciones, checklist de entorno sin valores, bloques acotados y retención de builds según compatibilidad. No se añadieron controles ejecutables.
+- **Continuidad.** PWA-6 Facilitadores sigue pendiente de delimitación y aprobación de alcance; PWA-7 Participantes va después. Issue #14 y decisiones aprobadas se conservan. No iniciar PWA-6 en este cierre.
+
+La fuente de los hechos de GitHub Actions, SiteGround, producción, backups, recursos y mantenimiento es el handoff del propietario; Codex no los verificó independientemente en esta intervención. No se accedió a producción ni a archivos privados externos. El contraste local confirmó rama `main`, HEAD `0e1b55ffa22cf1fad34c3daf8200fe4789e50a66`, árbol limpio antes de editar y sin diferencias staged. Solo cambiaron `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/PRODUCTION_MIGRATIONS.md`, `docs/PROJECT_STATE.md`, `docs/ROADMAP.md`, `docs/WORKFLOW.md` y este informe. El modelo de arquitectura no cambió; su única edición actualiza estado y enlace.
 
 ## Inventario definitivo respecto del baseline
 

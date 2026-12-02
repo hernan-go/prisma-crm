@@ -360,30 +360,37 @@ cuando no cambió el contenido ni apareció un riesgo nuevo.
 
 Ante un fallo o resultado ambiguo, detener publicaciones adicionales y diagnosticar. La CI automática y el hosting son mecanismos independientes. Las operaciones de esquema se rigen por [migraciones productivas](PRODUCTION_MIGRATIONS.md).
 
-## 11. SiteGround / inodos
+## 11. Cierre operativo y recuperación
 
 Mantener el build estándar de SiteGround teniendo presente la limitación de
 instalación sin el lockfile versionado descrita en la sección 10. No presumir
 reproducibilidad exacta ni capacidad de cambiar el proceso interno sin evidencia.
 
-Política operativa acordada:
+Tras cada iteración, hacer un cierre proporcional y pequeño. Conservar evidencias necesarias antes de retirar originales, residuos o worktrees secundarios. No usar opciones `--force` salvo excepción expresamente autorizada, limitada a un objeto y con su identidad/contenido verificados y evidencia registrada. El propietario conserva ramas y commits según su necesidad.
 
-- Tras aceptar un despliegue, conservar el build vigente y el inmediatamente anterior. Para controlar inodos, retirar builds más antiguos desde los registros de Node.js de SiteGround.
-- La recuperación de código requiere un revert y rebuild autorizados, con comprobación de compatibilidad y tratamiento de intenciones pendientes. [Recuperación de esquema y datos](PRODUCTION_MIGRATIONS.md#código-y-db-son-recuperaciones-distintas)
+Mantener backups recuperables de base y recursos/configuración persistente que sean necesarios para volver a operar. Verificar restauración en un entorno aislado y custodiar por separado los medios de recuperación. Nunca registrar secretos ni valores de configuración. Conservar el build vigente y el anterior mientras sean compatibles con el esquema/datos y suficientes para recuperación; retirar anteriores únicamente después de verificar esa compatibilidad y preservar evidencia necesaria. La recuperación de código requiere autorización, rebuild y tratamiento de intenciones pendientes. [Recuperación de esquema y datos](PRODUCTION_MIGRATIONS.md#código-y-db-son-recuperaciones-distintas)
+
+Al integrar migraciones, coordinar la numeración contra `server/migrations/` y el inventario productivo vigente; el preflight y la CI deben detectar huecos, duplicados y alteraciones de DDL histórico. Mantener un checklist de nombres de variables de entorno y estado (presente/configurado/pendiente), sin valores ni secretos.
+
+Agrupar operaciones seguras en bloques homogéneos pequeños. Si el sandbox impide una operación, informar ruta y causa y ofrecer pasos manuales acotados; no escalar ni insistir cuando el alcance lo prohíbe. Evitar controles redundantes y no bloquear funcionalidad por mantenimiento no crítico.
 
 ## 12. Cierre de iteración
 
 Actualizar únicamente lo necesario:
 
 - `docs/PROJECT_STATE.md` → estado actual.
-- `docs/ROADMAP.md` → mover prioridad.
-- `docs/DECISIONS.md` → solo si nació/cambió una regla estable.
-- `docs/ARCHITECTURE.md` → solo si cambió arquitectura.
-- documento de iteración → marcar completado o archivar.
+- `docs/ROADMAP.md` → prioridad siguiente.
+- `docs/DECISIONS.md` → reglas estables aprobadas.
+- `docs/ARCHITECTURE.md` → solo ante cambios de arquitectura.
+- documento de iteración → estado, evidencia y límites.
 
-Evitar handoffs gigantes si estos documentos están al día.
+Registrar por separado los estados propuesto, aprobado, implementado, probado, integrado y desplegado, indicando la fuente de evidencia. No repetir verificaciones acreditadas si no cambió el contenido ni apareció un riesgo nuevo. El cierre documental no integra, publica ni despliega.
 
-## 13. Publicaciones coordinadas CRM ↔ MCP ↔ ChatGPT (lección 10.2)
+## 13. SiteGround / inodos
+
+SiteGround SG-2027 está vinculado a GitHub `main`; el despliegue sigue siendo manual tras CI aprobada del SHA integrado. Reconfirmar el autodeploy pausado antes de cada integración. Para controlar inodos, revisar builds en los registros de Node.js y aplicar la política de retención y compatibilidad de la sección 11.
+
+## 14. Publicaciones coordinadas CRM ↔ MCP ↔ ChatGPT (lección 10.2)
 
 Este control aplica cuando una iteración incorpora o modifica herramientas MCP. No confundir los estados: **implementado** (código), **probado** (QA identificada), **desplegado CRM**, **desplegado Worker/Site**, **actualizado catálogo del complemento en ChatGPT** y **validado en consulta real**. Un commit de GitHub y un despliegue `succeeded` por sí solos no acreditan los últimos pasos.
 
@@ -397,7 +404,7 @@ Este control aplica cuando una iteración incorpora o modifica herramientas MCP.
 
 Referencia de 10.2: Site privado versión 6, despliegue verificado como `succeeded`, quinta herramienta visible después de «Actualizar herramientas»; consulta `2026-11` exitosa sin eventos.
 
-## 14. Diagnóstico Git: `M` sin diferencias de contenido
+## 15. Diagnóstico Git: `M` sin diferencias de contenido
 
 Ante un archivo marcado como modificado pero `git diff` vacío, **no ejecutar por defecto** `restore`, `reset`, `checkout`, `add`, `clean`, normalizaciones globales, commits ni cambios de `core.autocrlf`. Primero verificar el archivo específico:
 
