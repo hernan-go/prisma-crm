@@ -163,7 +163,10 @@ export function bindingRouter(options?: BindingHttpOptions) {
         await databaseQuery('SELECT issued_session_hash FROM identity_oidc_attempts LIMIT 0');
       }
       await bindingMaintenance();
-    })());
+    })().catch((error: unknown) => {
+      ready = undefined;
+      throw error;
+    }));
   router.get('/api/auth/session', async (req, res, next) => {
     if (options?.loginEnabled) res.locals.googleLogin = { available: false };
     if (core && options?.loginEnabled) {

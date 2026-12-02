@@ -1,5 +1,9 @@
 # OBERON-SYSTEM — Estado actual
 
+## Inicialización OIDC administrativa — implementación local (02/12/2026)
+
+La vinculación y el ingreso con Google pueden recuperar su inicialización en una solicitud posterior. Pendiente de revisión e integración. [Validación focalizada](iterations/2026-12-oidc-init-recovery.md)
+
 ## Selección inicial del período — desplegada y aceptada (02/12/2026)
 
 El SHA `e389426b85e247eca0c379a0cd86516133c1a83a` se integró por fast-forward. La CI candidata #118 y la CI de main #119 aprobaron 11/11 jobs. El propietario informó despliegue en SG-2027 el 02/12/2026 a las 02:06 según SiteGround, salida 0 y smoke aceptado. El despliegue fue sin migraciones.

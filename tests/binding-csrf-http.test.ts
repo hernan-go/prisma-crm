@@ -4,9 +4,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { bindingRouter } from '../server/binding-http';
 import { memoryOidcStore, options, simulatedGoogle } from './oidc-helper';
 import { digest } from '../server/oidc-crypto';
-const h = vi.hoisted(() => ({ memory: null as any, context: vi.fn(), submit: vi.fn() }));
+const h = vi.hoisted(() => ({
+  memory: null as any,
+  preflight: vi.fn<() => Promise<void>>(),
+  context: vi.fn(),
+  submit: vi.fn(),
+}));
 vi.mock('../server/binding-operations.js', () => ({
-  bindingPreflight: async () => {},
+  bindingPreflight: h.preflight,
   bindingMaintenance: async () => {},
   bindingContext: (...args: any[]) => h.context(...args),
   bindingAttempt: async (id: string, browser: string) => {
@@ -55,6 +60,7 @@ function setup() {
 beforeEach(() => {
   vi.useRealTimers();
   h.memory = memoryOidcStore();
+  h.preflight.mockReset().mockResolvedValue(undefined);
   h.context.mockReset().mockRejectedValue(Error('private synthetic operation unavailable'));
   h.submit.mockReset();
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -62,6 +68,40 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+it('shares pending initialization, retries after failure and caches success across routes', async () => {
+  const { app } = setup();
+  let failPreflight!: (error: Error) => void;
+  const pending = new Promise<void>((_resolve, reject) => {
+    failPreflight = reject;
+  });
+  h.preflight.mockReturnValueOnce(pending);
+  let arrivals = 0;
+  const entry = express();
+  entry.use((_req, _res, next) => {
+    next();
+    // Both handlers have reached their first await before the shared preflight fails.
+    if (++arrivals === 2) failPreflight(new Error('synthetic preflight failure'));
+  });
+  entry.use(app);
+  const [binding, session] = await Promise.all([
+    request(entry).get('/vincular-google'),
+    request(entry).get('/api/auth/session'),
+  ]);
+  expect(h.preflight).toHaveBeenCalledTimes(1);
+  expect(binding.status).toBe(503);
+  expect(binding.headers['set-cookie']).toBeUndefined();
+  expect(binding.text).not.toContain('synthetic preflight failure');
+  expect(session.status).toBe(200);
+  expect(session.body).toEqual({ available: false });
+  await request(entry)
+    .get('/vincular-google')
+    .expect(200)
+    .expect(/Continuar con Google/);
+  expect(h.preflight).toHaveBeenCalledTimes(2);
+  const recovered = await request(entry).get('/api/auth/session').expect(200);
+  expect(recovered.body).toMatchObject({ available: true, csrf: expect.any(String) });
+  expect(h.preflight).toHaveBeenCalledTimes(2);
 });
 it('rejects an expired form with recoverable text, safe diagnostics and no new OAuth attempt', async () => {
   const { app } = setup();
