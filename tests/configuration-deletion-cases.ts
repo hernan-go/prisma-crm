@@ -23,6 +23,8 @@ export function configurationDeletionTests() {
       'schedule_instructors',
       'enrollments',
       'enrollment_slots',
+      'period_recurring_settings',
+      'period_recurring_concepts',
       'period_memberships',
       'monthly_accounts',
       'payments',
@@ -134,6 +136,17 @@ export function configurationDeletionTests() {
         (await agent.post('/api/auth/login').send({ password: credentials.password })).status,
       ).toBe(200);
     });
+    it('rechaza ediciones inválidas y conserva la configuración del período', async () => {
+      const { pr } = await config();
+      const path = '/api/periods/' + pr;
+      const before = await snapshot();
+      await agent.put(path).expect(422);
+      expect(await snapshot()).toEqual(before);
+      await agent.put(path).type('text').send('texto').expect(422);
+      expect(await snapshot()).toEqual(before);
+      await agent.put(path).send({ year: 2070, month: 13 }).expect(422);
+      expect(await snapshot()).toEqual(before);
+    });
     it('elimina un período vacío y responde 404 al repetir', async () => {
       const pr = await period();
       expect((await remove(`/periods/${pr}`)).status).toBe(200);
@@ -232,9 +245,11 @@ export function configurationDeletionTests() {
     it('elimina categoría vacía con período; editar fecha sigue bloqueado', async () => {
       const pr = await period(),
         category = await post(`/periods/${pr}/expense-categories`, { name: 'Vacía' });
+      const beforeEdit = await snapshot();
       expect((await agent.put(`/api/periods/${pr}`).send({ year: 2099, month: 1 })).status).toBe(
         409,
       );
+      expect(await snapshot()).toEqual(beforeEdit);
       expect((await remove(`/periods/${pr}`)).status).toBe(200);
       expect(
         await query('SELECT id FROM period_expense_categories WHERE id=?', [category]),
@@ -244,13 +259,18 @@ export function configurationDeletionTests() {
       const pr = await period();
       await agent.patch(`/api/periods/${pr}/status`).send({ status: 'closed' });
       await expectBlocked(`/periods/${pr}`, /cerrado/);
+      const beforeEdit = await snapshot();
       expect((await agent.put(`/api/periods/${pr}`).send({ year: 2099, month: 1 })).status).toBe(
         409,
       );
+      expect(await snapshot()).toEqual(beforeEdit);
       await agent.patch(`/api/periods/${pr}/status`).send({ status: 'open' });
       expect((await agent.put(`/api/periods/${pr}`).send({ year: 2099, month: 1 })).status).toBe(
         200,
       );
+      expect(await query('SELECT year,month FROM periods WHERE id=?', [pr])).toEqual([
+        { year: 2099, month: 1 },
+      ]);
       expect((await remove(`/periods/${pr}`)).status).toBe(200);
     });
     it('elimina horario nunca usado y sus asignaciones conservando oferta', async () => {

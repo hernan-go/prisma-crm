@@ -474,6 +474,7 @@ Los períodos son entidades de negocio explícitas. Nunca deben surgir como efec
 `server/configuration-deletion.ts` centraliza las eliminaciones dentro de la transacción/bloqueo existente `peopleTransaction`, con lecturas `FOR UPDATE` y FK activas. API y limpieza QA comparten `deleteCatalogInDB`.
 
 - DELETE de período valida estado abierto, membresías, inscripciones, cuentas/cobros, cuentas/pagos de facilitadores, gastos, respaldo de publicidad del mes y slots sobre sus horarios (incluidos externos/incoherentes). Luego elimina categorías vacías, asignaciones, horarios, días, ofertas y período. Un fallo revierte todo.
+- `PUT /api/periods/:id` valida el cuerpo de edición antes de iniciar la transacción. `DELETE /api/periods/:id` invoca la operación de eliminación del período.
 - `periodHasConfigurationOrData` se utiliza exclusivamente para editar la fecha: exige ausencia de configuración y datos, además de período abierto. No se reutiliza como criterio de eliminación.
 - `DELETE /offerings/:id` y `DELETE /schedules/:id`, bajo `/api`, validan uso histórico y referencias antes de retirar configuración propia. No borran catálogos ni operaciones.
 - Los flags de oferta/horario permanecen como memoria de inscripciones para edición/borrado individual. La eliminación completa del período admite esos flags en 1 cuando no quedan datos operativos/financieros ni referencias protegidas. No modifica flags de filas sobrevivientes.

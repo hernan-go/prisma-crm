@@ -11,7 +11,7 @@ import { ApiError } from '../client/api';
 import { personSave } from '../server/services';
 import { duplicates } from '../server/repositories';
 import { personSchema } from '../shared/domain';
-import { periodEdit } from '../server/scheduling';
+import { periodDelete, periodEdit } from '../server/scheduling';
 import { eventExpenseSave, eventExpenseVoid } from '../server/special-events';
 import {
   expenseCategorySave,
@@ -483,7 +483,7 @@ describe.skipIf(!enabled)('Eventos: integración aislada en QA local', () => {
       member = await join(event.id);
     await pay(event.id, member.id);
     await expect(periodEdit(p1, { year: 2080, month: 1 })).rejects.toMatchObject({ status: 409 });
-    await expect(periodEdit(p1)).rejects.toMatchObject({ status: 409 });
+    await expect(periodDelete(p1)).rejects.toMatchObject({ status: 409 });
     await expect(
       execute('DELETE FROM special_events WHERE id=?', [event.id]),
     ).rejects.toMatchObject({ code: 'ER_ROW_IS_REFERENCED_2' });

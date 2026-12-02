@@ -11,7 +11,7 @@ import {
   recurringLink,
   recurringConceptSave,
 } from '../server/recurring-expenses';
-import { periodCreate, periodEdit } from '../server/scheduling';
+import { periodCreate, periodDelete } from '../server/scheduling';
 import { statisticsExpenseBreakdown, statisticsSummary } from '../server/statistics/index';
 import { createApp } from '../server/app';
 import { memorySessions, testCredentials } from './auth-helper';
@@ -280,7 +280,7 @@ it.skipIf(!enabled)(
       expect(
         await query('SELECT id FROM period_expense_categories WHERE period_id=?', [future]),
       ).toHaveLength(0);
-      await periodEdit(future);
+      await periodDelete(future);
       periods.splice(periods.indexOf(future), 1);
       // Multiple historical movements block removal without suppressing statistics.
       const category = (

@@ -109,21 +109,23 @@ export async function periodHasConfigurationOrData(period: number, db: Connectio
   );
   return Number(r.total) > 0;
 }
-export async function periodEdit(period: number, body?: unknown) {
+export async function periodEdit(period: number, body: unknown) {
+  const p = periodSchema.parse(body);
   return peopleTransaction(async (db) => {
     await requireRecurringSchema(db);
-    if (body === undefined) {
-      await deletePeriodConfiguration(period, db);
-    } else {
-      await openPeriod(period, db);
-      if (await periodHasConfigurationOrData(period, db))
-        throw new AppError(
-          409,
-          'Solo puede editarse la fecha de un período sin configuración ni datos.',
-        );
-      const p = periodSchema.parse(body);
-      await execute('UPDATE periods SET year=?,month=? WHERE id=?', [p.year, p.month, period], db);
-    }
+    await openPeriod(period, db);
+    if (await periodHasConfigurationOrData(period, db))
+      throw new AppError(
+        409,
+        'Solo puede editarse la fecha de un período sin configuración ni datos.',
+      );
+    await execute('UPDATE periods SET year=?,month=? WHERE id=?', [p.year, p.month, period], db);
+    return { ok: true };
+  });
+}
+export async function periodDelete(period: number) {
+  return peopleTransaction(async (db) => {
+    await deletePeriodConfiguration(period, db);
     return { ok: true };
   });
 }

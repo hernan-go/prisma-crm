@@ -14,7 +14,13 @@ import { offerings, instructorSave, deleteCatalog } from './offerings.js';
 import { expenses } from './expenses.js';
 import { recurringExpenses } from './recurring-expenses.js';
 import { formsImport } from './forms-import.js';
-import { openPeriod, periodCreate, periodEdit, deleteMovement } from './scheduling.js';
+import {
+  openPeriod,
+  periodCreate,
+  periodEdit,
+  periodDelete,
+  deleteMovement,
+} from './scheduling.js';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -146,7 +152,7 @@ api.post('/periods', async (req, res) => {
 api.put('/periods/:id', async (req, res) =>
   res.json(await periodEdit(id(req.params.id), req.body)),
 );
-api.delete('/periods/:id', async (req, res) => res.json(await periodEdit(id(req.params.id))));
+api.delete('/periods/:id', async (req, res) => res.json(await periodDelete(id(req.params.id))));
 api.patch('/periods/:id/status', async (req, res) => {
   const status = z.enum(['open', 'closed']).parse(req.body.status);
   await peopleTransaction(async (db) => {
