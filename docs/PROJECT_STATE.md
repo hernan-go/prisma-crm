@@ -2,7 +2,7 @@
 
 ## A4 — cierre preventivo QA-1B
 
-[QG-036](iterations/2026-12-a4-pwa-readiness.md) propone conservar CRM y separar el portal. Arquitectura y alcance de PWA-6 pendientes de aprobación.
+[QG-036](DECISIONS.md#qg-036--crm-y-portal-pwa-03122026) aprobada, pendiente de implementación. El CRM conserva su identidad y alcance en `/`. El portal único para facilitadores y participantes se proyecta en `/app/`. PWA-6 sigue sin iniciar y requiere aprobación de alcance. El portal permanece deshabilitado. [Cierre y evidencia de A4](iterations/2026-12-a4-pwa-readiness.md)
 
 ## A3 — integrada y desplegada (03/12/2026)
 

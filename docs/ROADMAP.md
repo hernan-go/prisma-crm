@@ -2,7 +2,7 @@
 
 ## Secuencia tras A3
 
-A3 desplegada. [A4](iterations/2026-12-a4-pwa-readiness.md) cierra la evaluación preventiva. Aprobar QG-036 y delimitar PWA-6 antes de iniciar. Las decisiones pendientes se agrupan en el [cierre de A3](iterations/2026-12-a3-financial-hardening.md).
+A3 desplegada. [A4](iterations/2026-12-a4-pwa-readiness.md) cierra la evaluación preventiva. [QG-036](DECISIONS.md#qg-036--crm-y-portal-pwa-03122026) está aprobada y pendiente de implementación. Delimitar y aprobar permisos y recorridos de facilitadores antes de iniciar PWA-6. Las decisiones pendientes se agrupan en el [cierre de A3](iterations/2026-12-a3-financial-hardening.md).
 
 ## Selección inicial del período
 

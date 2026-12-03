@@ -1,5 +1,11 @@
 # OBERON-SYSTEM — Decisiones de producto y arquitectura
 
+## QG-036 — CRM y portal PWA (03/12/2026)
+
+El propietario aprobó la alternativa B. El CRM administrativo conserva su identidad de instalación y su alcance en `/`. Facilitadores y participantes tendrán un único portal PWA en `/app/`. El servidor autorizará las interfaces y funciones disponibles. El CRM y el portal compartirán backend, dominio y base de datos. Las actualizaciones se aplicarán sin reinstalación habitual.
+
+**Aprobada, pendiente de implementación.** Antes de habilitar el portal se validarán la instalación, la convivencia y actualización de los service workers, el cierre de sesión, la compatibilidad entre versiones y la reversión (rollback). [Informe A4](iterations/2026-12-a4-pwa-readiness.md)
+
 ## Vigencia operativa al 01/12/2026
 
 - **Administración.** El propietario acepta temporalmente la autoridad administrativa compartida por instalación. En G1, el servidor determina y revalida la autoridad efectiva para las operaciones de alta de pagos, sin atribución a una persona. El acceso compartido no otorga acceso al módulo educativo administrativo. Google OAuth administrativo queda diferido. La aceptación de Google Login del 13/11 conserva su alcance histórico.
