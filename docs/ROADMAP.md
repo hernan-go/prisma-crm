@@ -2,7 +2,7 @@
 
 ## Secuencia tras A3
 
-Cerrar la candidata después de validar e integrar. El propietario prevé continuar con A4 y luego con las PWA. Las decisiones pendientes se agrupan en el [cierre de A3](iterations/2026-12-a3-financial-hardening.md).
+A3 desplegada. [A4](iterations/2026-12-a4-pwa-readiness.md) cierra la evaluación preventiva. Aprobar QG-036 y delimitar PWA-6 antes de iniciar. Las decisiones pendientes se agrupan en el [cierre de A3](iterations/2026-12-a3-financial-hardening.md).
 
 ## Selección inicial del período
 

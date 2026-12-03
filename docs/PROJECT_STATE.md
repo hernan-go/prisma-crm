@@ -1,8 +1,12 @@
 # OBERON-SYSTEM — Estado actual
 
-## A3 — candidata de integridad financiera
+## A4 — cierre preventivo QA-1B
 
-Correcciones en rama aislada. Integración sujeta a CI y revisión del propietario. La trazabilidad transversal y la recuperación del importador genérico quedan propuestas para aprobación. [Alcance y disposiciones](iterations/2026-12-a3-financial-hardening.md)
+[QG-036](iterations/2026-12-a4-pwa-readiness.md) propone conservar CRM y separar el portal. Arquitectura y alcance de PWA-6 pendientes de aprobación.
+
+## A3 — integrada y desplegada (03/12/2026)
+
+Auditoría financiera transversal e idempotencia del importador genérico pendientes. [Cierre de A3](iterations/2026-12-a3-financial-hardening.md)
 
 ## Admisión de solicitudes administrativas — desplegada (03/12/2026)
 

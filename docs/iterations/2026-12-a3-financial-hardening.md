@@ -1,6 +1,6 @@
 # A3 — Integridad financiera y recuperación
 
-Candidata sobre `f837cf049c6034074def4c1b610b479493eafdc6`. La CI #130 corresponde al baseline. La integración y el despliegue requieren sus propias verificaciones.
+Integrada y desplegada en `9b69a4cc42e5bbae3b34ad76805e18fa9bf7159f`. Según el propietario, CI de rama #131 y main #132 aprobadas (11/11 cada una). Despliegue manual SG-2027 del 03/12/2026 a las 15:07 COMPLETADO, salida 0, build `1796321262-kxkka5`. Smoke de lectura y navegación administrativa aceptados. Escrituras productivas sin ensayar. Sin cambios de esquema.
 
 ## Alcance y evidencia
 
@@ -17,7 +17,7 @@ Se cierra la consulta externa de A3. La revisión local se limitó a los recorri
 
 ## Verificación de la candidata
 
-Typecheck, lint, build y 1137 pruebas unitarias aprobados. Las 434 omitidas en modo unitario requieren sus condiciones específicas. La CI de rama debe acreditar las suites MySQL, incluido COMMIT real con pérdida de respuesta inyectada, recuperación sin duplicar, alias históricos, límites de Forms y snapshot de solo lectura. El resultado se consulta por SHA en Actions.
+Typecheck, lint, build y 1137 pruebas unitarias aprobados. Las 434 omitidas en modo unitario requieren sus condiciones específicas. La CI de rama cubre las suites MySQL, incluido COMMIT real con pérdida de respuesta inyectada, recuperación sin duplicar, alias históricos, límites de Forms y snapshot de solo lectura. El resultado se consulta por SHA en Actions.
 
 ## Propuesta agrupada pendiente de aprobación
 
@@ -25,4 +25,4 @@ Typecheck, lint, build y 1137 pruebas unitarias aprobados. Las 434 omitidas en m
 2. **Importador genérico.** Una confirmación perdida seguida de otro envío de `force` puede crear otra persona. Se propone una clave estable por intención, un espacio propio de operaciones y persistencia de autoridad, hash canónico versionado y resultado en la misma transacción del lote. Mismo dueño y contenido recuperan el resultado, un cambio incompatible devuelve conflicto y un nuevo alta intencional usa otra clave. Acordar transición de clientes anteriores, consulta tras respuesta incierta y retención. Hasta entonces, conciliar antes de repetir. Las altas ordinarias de gastos y abonos sin clave durable también requieren conciliación manual ante respuesta incierta.
 3. **Duplicados de Forms.** [D011](../DECISIONS.md#d011--receptor-y-medio-de-cobro-independientes) exige comparar persona, período, fecha, importe y medio aunque cambie el receptor. Se descarta cambiar esa clave como corrección técnica. Admitir ambos pagos por esa sola diferencia requiere revisar la política de duplicados accidentales.
 
-Para los dos mecanismos persistentes se propone una intervención de esquema conjunta, sujeta a aprobación y al inventario vigente. Mantener la política de archivados y los históricos. La próxima decisión de integración depende del resultado de CI sobre la candidata.
+Para los dos mecanismos persistentes se propone una intervención de esquema conjunta, sujeta a aprobación y al inventario vigente. Mantener la política de archivados y los históricos.
