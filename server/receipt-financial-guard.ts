@@ -4,7 +4,11 @@ import { query, execute, type Connection } from './db.js';
 import { AppError } from './errors.js';
 import { authorizePayment, type PaymentAuthority } from './payment-authority.js';
 import { receiptSchema } from './receipt-authority.js';
-import { previousReceiptOperation, recordReceiptOperation } from './payment-receipts.js';
+import {
+  storedReceiptOperation,
+  previousReceiptOperation,
+  recordReceiptOperation,
+} from './payment-receipts.js';
 
 export interface ReceiptFinancialContext {
   authority: PaymentAuthority;
@@ -17,7 +21,10 @@ export function receiptRequestContext(
 ): ReceiptFinancialContext {
   return {
     authority,
-    operationId: req.get('Idempotency-Key'),
+    operationId:
+      req.headersDistinct['idempotency-key'] === undefined
+        ? undefined
+        : z.tuple([z.uuid()]).parse(req.headersDistinct['idempotency-key'])[0],
     reason: req.get('X-Correction-Reason'),
   };
 }
@@ -43,13 +50,9 @@ export async function receiptFinancialChange<T>(
     [change.id],
     db,
   );
-  const [prior] = context?.operationId
-    ? await query<{ operation_id: string }>(
-        'SELECT operation_id FROM payment_receipt_operations WHERE operation_id IN (?,?) LIMIT 1',
-        [context.operationId, context.operationId.toLowerCase()],
-        db,
-      )
-    : [];
+  const prior = context?.operationId
+    ? await storedReceiptOperation(db, context.operationId)
+    : undefined;
   if (!matches.length && !prior && !context?.operationId) return mutate();
   const authority = await authorizePayment(db, context?.authority);
   const actor = authority.owner;

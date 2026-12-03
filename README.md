@@ -145,6 +145,8 @@ Lee `Personas`, encabezados fila 3. Produce `private/import-preview.json` con fi
 
 Resultado del archivo suministrado: 32 filas con datos personales, 31 válidas por campos obligatorios, 1 incompleta, 0 duplicados fuertes entre filas y 968 filas sin datos personales descartadas. **Las 32 requieren revisar nombre/apellido.** Validez sintáctica no garantiza una separación correcta.
 
+Google Forms admite hasta 1000 respuestas por archivo. La vista previa rechaza los lotes mayores antes de la revisión.
+
 Proceso definitivo:
 
 1. Personas → Importar. Seleccionar XLSX o CSV (máximo 5 MB, 10.000 filas y 100 columnas por hoja).

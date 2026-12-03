@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
-import { pool, query, onConnection } from './db.js';
+import { discardConnection, pool, query, onConnection } from './db.js';
 import { parseTarget, verifyTarget } from './portal-operations.js';
 import { createPortalSessionService } from './portal-sessions.js';
 
@@ -36,30 +36,21 @@ export async function runMaintenance(target: ReturnType<typeof parseTarget>) {
   const name = createHash('sha256')
     .update('prisma:portal:maintenance:' + target.database)
     .digest('hex');
-  let locked = false;
   try {
     await verifyTarget(db, target);
     const [row] = await query('SELECT GET_LOCK(?,0) acquired', [name], db);
     if (row.acquired !== 1) throw Error('maintenance_busy');
-    locked = true;
     const service = createPortalSessionService();
-    return await maintenancePasses((limit) =>
+    const result = await maintenancePasses((limit) =>
       service.maintain(limit, (fn) => onConnection(db, fn)),
     );
-  } finally {
-    await release();
-  }
-  async function release() {
-    try {
-      if (locked) {
-        const [row] = await query('SELECT RELEASE_LOCK(?) released', [name], db);
-        if (row.released !== 1) throw Error('lock_release_failed');
-      }
-      db.release();
-    } catch (e) {
-      db.destroy();
-      throw e;
-    }
+    const [unlock] = await query('SELECT RELEASE_LOCK(?) released', [name], db);
+    if (unlock.released !== 1) throw Error('lock_release_failed');
+    db.release();
+    return result;
+  } catch (error) {
+    discardConnection(db);
+    throw error;
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

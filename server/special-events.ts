@@ -18,7 +18,7 @@ import {
   type EventMovement,
   type EventParticipant,
 } from '../shared/special-events.js';
-import { pool, query, execute, peopleTransaction, type Connection } from './db.js';
+import { pool, readSnapshot, query, execute, peopleTransaction, type Connection } from './db.js';
 import { openPeriod } from './scheduling.js';
 import { AppError, requireFound } from './errors.js';
 import { positiveId } from './services.js';
@@ -626,10 +626,7 @@ export async function eventList(periodId: number, includeCancelled = false) {
 }
 export async function eventDetail(eventId: number) {
   await requireEventSchema();
-  const db = await pool.getConnection();
-  try {
-    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-    await db.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
+  return readSnapshot(async (db) => {
     const event = found(
       (await query<EventRow>('SELECT * FROM special_events WHERE id=?', [eventId], db))[0],
     );
@@ -638,7 +635,7 @@ export async function eventDetail(eventId: number) {
     const { creation_hash: _hash, creation_request_id: _request, history, ...publicEvent } = event;
     const costs = (await hasEventExpenses(db)) ? await eventExpenseRows(eventId, db) : undefined;
     const direct = costs?.reduce((sum, row) => sum.plus(row.amount), new Decimal(0)).toFixed(2);
-    const result = {
+    return {
       ...publicEvent,
       ...totals,
       available: null,
@@ -652,14 +649,7 @@ export async function eventDetail(eventId: number) {
             commercial_net: new Decimal(totals.gross).minus(direct).toFixed(2),
           }),
     };
-    await db.commit();
-    return result;
-  } catch (error) {
-    await db.rollback();
-    throw error;
-  } finally {
-    db.release();
-  }
+  });
 }
 
 // Technical historical reader. Commercial consolidation uses readIncomeSources instead.
@@ -792,13 +782,10 @@ specialEvents.post('/', async (req, res) => res.status(201).json(await eventCrea
 specialEvents.get('/:id/deletion-preview', async (req, res) => {
   const eventId = id(req.params.id);
   await requireEventSchema();
-  const db = await pool.getConnection();
-  try {
-    await db.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
+  const response = await readSnapshot(async (db) => {
     requireFound((await query('SELECT id FROM special_events WHERE id=?', [eventId], db))[0]);
     const plan = await cancellationExpenses(eventId, db);
-    await db.commit();
-    res.json({
+    return {
       reopen_periods: [
         ...new Map(
           plan
@@ -807,13 +794,9 @@ specialEvents.get('/:id/deletion-preview', async (req, res) => {
             .map((p) => [p.id, p]),
         ).values(),
       ],
-    });
-  } catch (error) {
-    await db.rollback();
-    throw error;
-  } finally {
-    db.release();
-  }
+    };
+  });
+  res.json(response);
 });
 specialEvents.post('/:id/delete', async (req, res) =>
   res.json(await eventDelete(id(req.params.id), req.body)),

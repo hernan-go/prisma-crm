@@ -20,7 +20,7 @@ paymentReceiptRouter.get('/', async (req, res) =>
   ),
 );
 const operationKey = (req: import('express').Request) =>
-  z.tuple([z.uuid().regex(/^[a-f0-9-]+$/)]).parse(req.headersDistinct['idempotency-key'])[0];
+  z.tuple([z.uuid()]).parse(req.headersDistinct['idempotency-key'])[0];
 
 paymentReceiptRouter.post('/operation-reservation', async (req, res) => {
   res.set('Cache-Control', 'no-store');

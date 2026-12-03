@@ -115,8 +115,9 @@ it('keeps each migration baseline in its owning suite, with an explicit annual f
   for (const [file, baseline] of Object.entries(baselines))
     expect(readFileSync(file, 'utf8')).toContain(baseline);
   const annual = readFileSync('tests/statistics-annual-db.test.ts', 'utf8');
+  expect(annual).toContain('await prepareAnnualFixture()');
   expect(annual.indexOf('await prepareAnnualFixture()')).toBeLessThan(
-    annual.indexOf('await pool.getConnection()'),
+    annual.indexOf('await readSnapshot('),
   );
   expect(annual).toContain('toHaveLength(2)');
 });

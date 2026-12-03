@@ -1,5 +1,9 @@
 # OBERON-SYSTEM — Estado actual
 
+## A3 — candidata de integridad financiera
+
+Correcciones en rama aislada. Integración sujeta a CI y revisión del propietario. La trazabilidad transversal y la recuperación del importador genérico quedan propuestas para aprobación. [Alcance y disposiciones](iterations/2026-12-a3-financial-hardening.md)
+
 ## Admisión de solicitudes administrativas — desplegada (03/12/2026)
 
 A2-F2 se integró por fast-forward en `6a0e0bb9f7b1497b56ac0bd96f00f4d56c21bbf9`. El propietario acreditó el despliegue manual en SG-2027. El smoke anónimo aprobó. Quedan pendientes la continuidad de una sesión administrativa existente y la topología real del proxy. [Evidencia de cierre](iterations/2026-12-auth-request-admission.md)

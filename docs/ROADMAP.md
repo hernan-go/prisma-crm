@@ -1,5 +1,9 @@
 # OBERON-SYSTEM — Roadmap
 
+## Secuencia tras A3
+
+Cerrar la candidata después de validar e integrar. El propietario prevé continuar con A4 y luego con las PWA. Las decisiones pendientes se agrupan en el [cierre de A3](iterations/2026-12-a3-financial-hardening.md).
+
 ## Selección inicial del período
 
 Corrección integrada en `e389426`, desplegada y aceptada por el propietario el 02/12/2026. Las validaciones integradas residuales conservan su alcance y evidencia en el informe. [Issue #15](https://github.com/hernan-go/prisma-crm/issues/15) · [Informe de la intervención](iterations/2026-12-initial-period-selection.md)

@@ -1,6 +1,6 @@
 import { Decimal } from 'decimal.js';
 import { hasEventExpenses } from '../event-expenses.js';
-import { pool, query, type Connection } from '../db.js';
+import { readSnapshot, query, type Connection } from '../db.js';
 import { AppError } from '../errors.js';
 import { readSummaryInput } from '../statistics/index.js';
 import { calculateSummary } from '../statistics/engine.js';
@@ -307,17 +307,7 @@ export async function readMonthlyContext(period: string, db: Connection, asOf: s
 }
 
 export async function monthlyContext(period: string) {
-  const db = await pool.getConnection();
-  try {
-    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-    await db.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
-    const result = await readMonthlyContext(period, db, new Date().toISOString());
-    await db.commit();
-    return result;
-  } catch (error) {
-    await db.rollback();
-    throw error;
-  } finally {
-    db.release();
-  }
+  return readSnapshot(async (db) => {
+    return readMonthlyContext(period, db, new Date().toISOString());
+  });
 }

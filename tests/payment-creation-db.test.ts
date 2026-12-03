@@ -144,7 +144,29 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('manual payment creation', 
     expect((await status(key, 2)).body).toEqual({ status: 'unconfirmed' });
     expect((await post(key, body, 2)).status).toBe(409);
     const lost = randomUUID();
-    await post(lost);
+    const connection = await db.pool.getConnection();
+    const commit = connection.commit.bind(connection);
+    const lostReply = new Error('Synthetic lost COMMIT reply');
+    const commitSpy = vi.spyOn(connection, 'commit').mockImplementationOnce(async () => {
+      await commit();
+      throw lostReply;
+    });
+    const acquire = vi.spyOn(db.pool, 'getConnection').mockResolvedValueOnce(connection);
+    const destroy = vi.spyOn(connection, 'destroy');
+    try {
+      const actor = {
+        kind: 'identity' as const,
+        owner: owners[0],
+        session: sessionDigest(tokens[0])!,
+      };
+      await expect(paymentCreation(actor, lost, paymentSchema.parse(body))).rejects.toBe(lostReply);
+      expect(destroy).toHaveBeenCalledOnce();
+    } finally {
+      acquire.mockRestore();
+      commitSpy.mockRestore();
+      destroy.mockRestore();
+    }
+    expect((await status(lost)).body.status).toBe('confirmed');
     expect((await post(lost)).body.id).toBe((await status(lost)).body.id);
     expect((await db.query('SELECT SUM(amount) total FROM payments'))[0].total).toBe('20.00');
     await db.execute('UPDATE payments SET amount=15 WHERE id=?', [results[0].body.id]);

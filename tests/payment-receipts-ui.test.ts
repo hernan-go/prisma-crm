@@ -163,6 +163,10 @@ it('retains only opaque references across reload and queries without replaying a
     expect(pendingReceiptKeys(storage)).toEqual([second]);
     await expect(startReceiptWrite(write)).rejects.toThrow();
     forgetReceipt(second);
+    const mixed = 'aBcDeFaB-1234-4321-8123-123456789abc';
+    storage.setItem('receipt-operation:v1:' + mixed, '1');
+    expect(pendingReceiptKeys(storage)).toEqual([mixed]);
+    forgetReceipt(mixed);
     await startReceiptWrite(write);
     expect(write).toHaveBeenCalledOnce();
   } finally {

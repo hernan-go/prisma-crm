@@ -247,7 +247,13 @@ export function formsFinanceTests(agent: any, password: string) {
       const r = row('35000', pay('20000'));
       expect((await commit([r])).status).toBe(200);
       const a = await account(r);
-      const duplicate = { ...r, action: 'keep', target_id: a.person_id, amount_due: '99999' };
+      const duplicate = {
+        ...r,
+        payment: { ...r.payment, recipient: 'jesica' },
+        action: 'keep',
+        target_id: a.person_id,
+        amount_due: '99999',
+      };
       const before = await snapshot();
       const result = await commit([row('35000', pay('10')), duplicate]);
       expect(result.status).toBe(409);

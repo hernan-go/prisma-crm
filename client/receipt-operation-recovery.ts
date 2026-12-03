@@ -3,7 +3,7 @@ import { api } from './api';
 
 const prefix = 'receipt-operation:v1:';
 const changed = 'receipt-operation-changed';
-const keySchema = z.uuid().regex(/^[a-f0-9-]+$/);
+const keySchema = z.uuid();
 
 export function pendingReceiptKeys(storage: Storage) {
   const keys: string[] = [];

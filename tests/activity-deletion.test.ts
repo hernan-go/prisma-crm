@@ -45,7 +45,9 @@ beforeEach(() => {
     expiresAt: Date.now() + 3600000,
   });
   vi.spyOn(pool, 'getConnection').mockResolvedValue(connection as never);
-  connection.query.mockResolvedValue([[{ acquired: 1 }]]);
+  connection.query
+    .mockResolvedValueOnce([[{ acquired: 1 }]])
+    .mockResolvedValueOnce([[{ released: 1 }]]);
   connection.execute.mockImplementation(async (sql: string) => {
     if (/^SELECT id FROM (activities|instructors) WHERE id=/.test(sql)) return [[{ id: 7 }]];
     if (sql.startsWith('SELECT')) return [[]];

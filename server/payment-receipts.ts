@@ -219,13 +219,37 @@ export async function reserveReceiptOperation(authority: PaymentAuthority, opera
   });
 }
 
-async function storedReceiptOperation<T>(db: Connection, operationId: string) {
-  const [row] = await query<{ actor_id: string; request_hash: string; result_json: T | string }>(
-    'SELECT actor_id,request_hash,result_json FROM payment_receipt_operations WHERE operation_id IN (?,?) ORDER BY operation_id=? DESC LIMIT 1 FOR UPDATE',
-    [operationId, operationId.toLowerCase(), operationId],
+// All journal writers hold the people lock. Discover historical spellings
+// without a locking table scan, then lock the exact binary primary key.
+export async function storedReceiptOperation<T>(db: Connection, operationId: string) {
+  const key = z.uuid().parse(operationId).toLowerCase();
+  const aliases = await query<{ operation_id: string }>(
+    'SELECT operation_id FROM payment_receipt_operations WHERE LOWER(operation_id)=? LIMIT 2',
+    [key],
     db,
   );
+  if (aliases.length > 1) throw new AppError(409, 'Conflicto de operación. Revisá el historial.');
+  if (!aliases.length) return undefined;
+  const [row] = await query<{
+    operation_id: string;
+    actor_id: string;
+    request_hash: string;
+    result_json: T | string;
+  }>(
+    'SELECT operation_id,actor_id,request_hash,result_json FROM payment_receipt_operations WHERE operation_id=? FOR UPDATE',
+    [aliases[0].operation_id],
+    db,
+  );
+  if (!row) throw new AppError(409, 'Conflicto de operación.');
   return row;
+}
+
+function operationHash(request: unknown, spelling: string) {
+  return receiptFingerprint(
+    request && typeof request === 'object' && 'operationId' in request
+      ? { ...request, operationId: spelling }
+      : request,
+  );
 }
 
 export async function resolveReceiptOperation(
@@ -267,7 +291,12 @@ export async function previousReceiptOperation<T>(
   if (old.actor_id === actor && old.request_hash === reservedReceiptHash) return undefined;
   if (old.actor_id === actor && old.request_hash === cancelledReceiptHash)
     throw new AppError(409, 'La operación fue cancelada.', { code: 'RECEIPT_OPERATION_CANCELLED' });
-  if (old.actor_id !== actor || old.request_hash !== receiptFingerprint(request))
+  if (
+    old.actor_id !== actor ||
+    ![operationId.toLowerCase(), old.operation_id, operationId, operationId.toUpperCase()].some(
+      (key) => operationHash(request, key) === old.request_hash,
+    )
+  )
     throw new AppError(409, 'La clave de operación ya se utilizó con otro actor o contenido.');
   return parseReceiptJson(old.result_json);
 }
@@ -279,25 +308,29 @@ export async function recordReceiptOperation(
   result: unknown,
   evidence: unknown,
 ) {
-  const hash = receiptFingerprint(request);
-  if (hash !== reservedReceiptHash) {
+  const key = operationId.toLowerCase();
+  const hash = operationHash(request, key);
+  const reservationRow =
+    hash !== reservedReceiptHash ? await storedReceiptOperation(db, key) : undefined;
+  if (reservationRow) {
     const updated = await execute(
       'UPDATE payment_receipt_operations SET request_hash=?,result_json=?,evidence_json=? WHERE operation_id=? AND actor_id=? AND request_hash=?',
       [
         hash,
         JSON.stringify(result),
         JSON.stringify(evidence),
-        operationId.toLowerCase(),
+        reservationRow.operation_id,
         actor,
         reservedReceiptHash,
       ],
       db,
     );
-    if (updated.affectedRows) return;
+    if (updated.affectedRows !== 1) throw new AppError(409, 'Conflicto de operación.');
+    return;
   }
   await execute(
     'INSERT INTO payment_receipt_operations(operation_id,actor_id,request_hash,result_json,evidence_json) VALUES (?,?,?,?,?)',
-    [operationId, actor, hash, JSON.stringify(result), JSON.stringify(evidence)],
+    [key, actor, hash, JSON.stringify(result), JSON.stringify(evidence)],
     db,
   );
 }

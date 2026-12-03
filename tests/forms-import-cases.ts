@@ -34,6 +34,18 @@ export function formsImportTests(agent: any, password: string) {
       expect(result.status).toBe(201);
       period = result.body.id;
     });
+    it('preview admite 1000 respuestas sin contar el encabezado y rechaza el lote de 1001', async () => {
+      // Invalid contacts still count toward the limit and need no duplicate lookups.
+      const source = 'Nombre;Apellido;Teléfono\n' + 'Solo;;\n'.repeat(1000);
+      expect((await preview(source)).rows).toHaveLength(1000);
+      const result = await agent
+        .post('/api/forms-import/preview')
+        .field('period_id', String(period))
+        .attach('file', Buffer.from(source + 'Otra;;\n'), 'synthetic-forms.csv');
+      expect(result.status).toBe(422);
+      expect(result.body.message).toContain('1000');
+      expect(result.body).not.toHaveProperty('rows');
+    });
     it('preview lleva Nombre de usuario a person.email y no escribe ni interpreta aceptaciones/pagos', async () => {
       const before = await query('SELECT COUNT(*) n FROM people');
       const result = await preview(csv());

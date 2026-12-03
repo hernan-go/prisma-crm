@@ -1,4 +1,4 @@
-import { pool, query, type Connection } from '../db.js';
+import { readSnapshot, query, type Connection } from '../db.js';
 import { statisticsYearSchema, type StatisticsPeriod } from '../../shared/statistics.js';
 import { calculateAnnual, type AnnualInput } from './annual-engine.js';
 
@@ -32,17 +32,7 @@ export async function readAnnualInput(year: number, db: Connection): Promise<Ann
 
 export async function statisticsAnnual(value: unknown) {
   const year = statisticsYearSchema.parse(value);
-  const db = await pool.getConnection();
-  try {
-    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-    await db.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
-    const result = calculateAnnual(year, await readAnnualInput(year, db), new Date().toISOString());
-    await db.commit();
-    return result;
-  } catch (error) {
-    await db.rollback();
-    throw error;
-  } finally {
-    db.release();
-  }
+  return readSnapshot(async (db) => {
+    return calculateAnnual(year, await readAnnualInput(year, db), new Date().toISOString());
+  });
 }

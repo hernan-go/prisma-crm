@@ -336,3 +336,11 @@ vi.mock('../server/event-expenses.js', async (original) => ({
 }));
 
 vi.mock('../server/event-schema.js', () => ({ eventSchemaReady: async () => false }));
+
+it('discards a failed snapshot rollback and preserves the read error', async () => {
+  const db = Object.assign(mockConnection(true), { destroy: vi.fn() });
+  db.rollback.mockRejectedValueOnce(new Error('rollback failed'));
+  await expect(statisticsSummary(4)).rejects.toThrow('SQL unavailable');
+  expect(db.destroy).toHaveBeenCalledOnce();
+  expect(db.release).not.toHaveBeenCalled();
+});

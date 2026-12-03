@@ -1,6 +1,6 @@
 import { disposableDatabase } from '../server/disposable-database';
 import { afterAll, expect, it } from 'vitest';
-import { pool, query } from '../server/db';
+import { pool, query, readSnapshot } from '../server/db';
 import { readAnnualInput } from '../server/statistics/annual';
 import { calculateAnnual } from '../server/statistics/annual-engine';
 import { readSummaryInput } from '../server/statistics';
@@ -14,12 +14,12 @@ it.runIf(process.env.RUN_DB_TESTS === 'true')(
     expect(process.env.DB_NAME).toBe(disposableDatabase());
     expect(['127.0.0.1', 'localhost', '::1']).toContain(process.env.DB_HOST || '127.0.0.1');
     const year = await prepareAnnualFixture();
-    const db = await pool.getConnection();
-    try {
+    await readSnapshot(async (db) => {
       const [identity] = await query<{ name: string }>('SELECT DATABASE() name', [], db);
       expect(identity.name).toBe(disposableDatabase());
-      await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-      await db.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
+      await expect(db.query('UPDATE periods SET status=status WHERE 1=0')).rejects.toMatchObject({
+        errno: 1792,
+      });
       const input = await readAnnualInput(year, db);
       const at = new Date().toISOString();
       const annual = calculateAnnual(year, input, at);
@@ -46,10 +46,7 @@ it.runIf(process.env.RUN_DB_TESTS === 'true')(
         membershipRows: input.members.length,
         enrollmentRows: input.enrollments.length,
       });
-    } finally {
-      await db.rollback();
-      db.release();
-    }
+    });
   },
   30000,
 );

@@ -9,6 +9,7 @@ import request from 'supertest';
 import { pool, query, execute, peopleTransaction } from '../server/db';
 import { migrate } from '../server/migrate';
 import { receiptFingerprint } from '../server/receipt-preview';
+import { receiptCommand } from '../shared/payment-receipts';
 import { paymentSchema } from '../shared/domain';
 import { sessionDigest } from '../server/identity';
 import { disposableDatabase } from '../server/disposable-database';
@@ -178,6 +179,57 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('payment receipts isolated 
   afterAll(async () => {
     await pool.end();
   });
+  it('recovers historical mixed-case keys and hashes without rewriting evidence', async () => {
+    const actor = authorities[0];
+    const key = 'aBcDeFaB-1234-4321-8123-123456789abc';
+    const command = receiptCommand.parse({
+      kind: 'void',
+      operationId: key,
+      receiptNumber: '99',
+      reason: 'Historical',
+    });
+    const result = { number: '99' };
+    const hash = receiptFingerprint(command);
+    await execute(
+      'INSERT INTO payment_receipt_operations(operation_id,actor_id,request_hash,result_json,evidence_json) VALUES (?,?,?,?,?)',
+      [key, actor.owner, hash, JSON.stringify(result), '{}'],
+    );
+    const retry = { ...command, operationId: key.toLowerCase() };
+    await expect(mutatePaymentReceipt(actor, retry)).resolves.toEqual(result);
+    await expect(
+      mutatePaymentReceipt(actor, { ...retry, reason: 'Changed' }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(resolveReceiptOperation(actor, key.toUpperCase())).resolves.toEqual({
+      status: 'confirmed',
+      receiptNumber: '99',
+    });
+    expect(
+      await query(
+        'SELECT operation_id,request_hash FROM payment_receipt_operations WHERE LOWER(operation_id)=?',
+        [retry.operationId],
+      ),
+    ).toEqual([{ operation_id: key, request_hash: hash }]);
+    // Historical reservations could store lowercase keys but hash the submitted spelling.
+    await execute('UPDATE payment_receipt_operations SET operation_id=? WHERE operation_id=?', [
+      retry.operationId,
+      key,
+    ]);
+    await expect(mutatePaymentReceipt(actor, command)).resolves.toEqual(result);
+  });
+  it('blocks ambiguous historical aliases before a new write or cancellation', async () => {
+    const actor = authorities[0];
+    const key = 'abcdeabc-1234-4321-8123-123456789abc';
+    await reserveReceiptOperation(actor, key);
+    await execute(
+      'INSERT INTO payment_receipt_operations(operation_id,actor_id,request_hash,result_json,evidence_json) SELECT ?,actor_id,request_hash,result_json,evidence_json FROM payment_receipt_operations WHERE operation_id=?',
+      [key.toUpperCase(), key],
+    );
+    await expect(reserveReceiptOperation(actor, key)).rejects.toMatchObject({ status: 409 });
+    await expect(resolveReceiptOperation(actor, key, true)).rejects.toMatchObject({ status: 409 });
+    await expect(resolveReceiptOperation(actor, key.toUpperCase())).rejects.toMatchObject({
+      status: 409,
+    });
+  });
   it('recovers separate reservations and serializes cancellation versus receipt writes', async () => {
     const f = await fixture();
     const actor = authorities[0];
@@ -202,7 +254,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('payment receipts isolated 
     });
     const [write, cancel] = await Promise.allSettled([
       mutatePaymentReceipt(actor, command),
-      resolveReceiptOperation(actor, key, true),
+      resolveReceiptOperation(actor, key.toUpperCase(), true),
     ]);
     expect(cancel.status).toBe('fulfilled');
     const final = await resolveReceiptOperation(actor, key);
@@ -234,7 +286,12 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('payment receipts isolated 
     const first = correction();
     const key = first.operationId!;
     await reserveReceiptOperation(first.authority, key);
-    await paymentSave({ ...f.pay, amount: '70.00' }, f.payment, first);
+    const changed = { ...f.pay, amount: '70.00' };
+    const saved = await paymentSave(changed, f.payment, {
+      ...first,
+      operationId: key.toUpperCase(),
+    });
+    expect(await paymentSave(changed, f.payment, first)).toEqual(saved);
     expect(await resolveReceiptOperation(first.authority, key)).toMatchObject({
       status: 'confirmed',
     });
@@ -661,7 +718,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('payment receipts isolated 
     const requestKey = randomUUID();
     await shared
       .post(path + '/operation-reservation')
-      .set('Idempotency-Key', requestKey)
+      .set('Idempotency-Key', requestKey.toUpperCase())
       .expect(200);
     await shared
       .get(path + '/operation-status')
@@ -673,7 +730,9 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('payment receipts isolated 
       operationId: requestKey,
       previewToken: preview.body.previewToken,
     };
-    const issued = (await operation(issueCommand).expect(200)).body;
+    const issued = (
+      await operation({ ...issueCommand, operationId: requestKey.toUpperCase() }).expect(200)
+    ).body;
     expect(issued).toMatchObject({
       actorId: 'shared-admin',
       snapshot: { recipient: f.pay.recipient },
@@ -702,10 +761,18 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('payment receipts isolated 
       receiptNumber: issued.number,
       reason: 'Synthetic void',
     };
-    expect((await operation(voidCommand).expect(200)).body).toMatchObject({
+    expect(
+      (
+        await operation({
+          ...voidCommand,
+          operationId: voidCommand.operationId.toUpperCase(),
+        }).expect(200)
+      ).body,
+    ).toMatchObject({
       status: 'void',
       endedBy: 'shared-admin',
     });
+    await operation(voidCommand).expect(200);
     const replacement = { ...payload, replaces: issued.number };
     const nextPreview = await shared
       .post(path + '/preview')
@@ -721,7 +788,12 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('payment receipts isolated 
       .post(path + '/operation-reservation')
       .set('Idempotency-Key', replaceCommand.operationId)
       .expect(200);
-    const replaced = (await operation(replaceCommand).expect(200)).body;
+    const replaced = (
+      await operation({
+        ...replaceCommand,
+        operationId: replaceCommand.operationId.toUpperCase(),
+      }).expect(200)
+    ).body;
     await shared
       .get(path + '/operation-status')
       .set('Idempotency-Key', replaceCommand.operationId)

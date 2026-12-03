@@ -31,7 +31,7 @@ import {
   normalizePhone,
   normalizeDni,
 } from '../shared/domain.js';
-import { query, execute, pool, peopleTransaction } from './db.js';
+import { query, execute, pool, readSnapshot, peopleTransaction } from './db.js';
 import { AppError, requireFound } from './errors.js';
 import { accounts, enrollmentList, paymentSelect, duplicates, savePerson } from './repositories.js';
 import { personSave, enrollmentSave, paymentSave, activitySave, positiveId } from './services.js';
@@ -294,10 +294,7 @@ api.delete('/payments/:id', async (req, res) =>
 );
 api.get('/dashboard', async (req, res) => {
   const period = id(req.query.period_id);
-  const db = await pool.getConnection();
-  try {
-    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-    await db.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
+  const response = await readSnapshot(async (db) => {
     const read = (sql: string, values: any[] = []) => query(sql, values, db);
     const [enrollment] = await read(
       'SELECT (SELECT COUNT(*) FROM enrollments WHERE period_id=?) enrollments,(SELECT COUNT(*) FROM period_memberships WHERE period_id=?) people',
@@ -321,8 +318,7 @@ api.get('/dashboard', async (req, res) => {
     const eventEconomy = (await eventSchemaReady(db))
       ? await readEventEconomy(period, db)
       : undefined;
-    await db.commit();
-    res.json({
+    return {
       ...enrollment,
       ...totals,
       ...paid,
@@ -330,13 +326,9 @@ api.get('/dashboard', async (req, res) => {
       events: eventEconomy?.events.filter((e) => e.status !== 'cancelled') ?? [],
       wallets,
       income_sources: consolidation.income,
-    });
-  } catch (error) {
-    await db.rollback();
-    throw error;
-  } finally {
-    db.release();
-  }
+    };
+  });
+  res.json(response);
 });
 api.get('/statistics/activity-enrollments', async (req, res) => {
   const period = id(req.query.period_id);

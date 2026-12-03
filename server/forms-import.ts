@@ -1,4 +1,4 @@
-import { offeringList, scheduleList } from './offerings.js';
+import { offeringList, scheduleList, type Schedule } from './offerings.js';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -20,6 +20,7 @@ import { enrollmentInDB, paymentInDB } from './services.js';
 import { membershipInDB } from './memberships.js';
 import { AppError } from './errors.js';
 export const formsImport = Router();
+const maxFormsRows = 1000;
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1 },
@@ -31,6 +32,11 @@ formsImport.post('/preview', upload.single('file'), async (req, res) => {
   if (!period || period.status !== 'open')
     throw new AppError(409, 'Seleccioná un período abierto.');
   const result = await readImport(req.file.buffer, req.file.originalname, undefined, 1);
+  if (result.rows.length > maxFormsRows)
+    throw new AppError(
+      422,
+      `El archivo tiene ${result.rows.length} respuestas. Dividilo en archivos de hasta ${maxFormsRows} respuestas cada uno.`,
+    );
   const requestedMapping = req.body.mapping
     ? z.record(z.string(), z.number().int().min(-1).max(99)).parse(JSON.parse(req.body.mapping))
     : formsMapping(result.headers);
@@ -81,7 +87,7 @@ formsImport.post('/commit', async (req, res) => {
       period_id: z.number().int().positive(),
       request_id: z.uuid(),
       confirmed: z.literal(true),
-      rows: z.array(z.unknown()).min(1).max(1000),
+      rows: z.array(z.unknown()).min(1).max(maxFormsRows),
     })
     .parse(req.body);
   const result = await peopleTransaction(async (db) => {
@@ -114,6 +120,8 @@ formsImport.post('/commit', async (req, res) => {
       .update(JSON.stringify({ period: body.period_id, rows }))
       .digest('hex');
     await openPeriod(body.period_id, db);
+    // The people and period locks protect configuration. enrollmentInDB still checks each booking.
+    let schedules: Map<number, Schedule> | undefined;
     let created = 0,
       updated = 0,
       kept = 0,
@@ -157,20 +165,16 @@ formsImport.post('/commit', async (req, res) => {
       await membershipInDB(pid, body.period_id, db, true);
       const grouped = new Map<number, any[]>();
       for (const selection of row.selections.filter((s) => s.include)) {
-        const schedules = await scheduleList(body.period_id, db);
-        const selected = schedules.find(
-          (s) =>
-            s.id === selection.schedule_id &&
-            s.activity_id === selection.activity_id &&
-            s.day === selection.day &&
-            s.start === selection.start &&
-            s.end === selection.end,
-        );
+        schedules ??= new Map((await scheduleList(body.period_id, db)).map((s) => [s.id, s]));
+        const selected = schedules.get(selection.schedule_id);
         if (
           !selected ||
-          JSON.stringify(
-            selected.instructors.map((i: any) => i.id).sort((a: number, b: number) => a - b),
-          ) !== JSON.stringify([...selection.instructor_ids].sort((a, b) => a - b))
+          selected.activity_id !== selection.activity_id ||
+          selected.day !== selection.day ||
+          selected.start !== selection.start ||
+          selected.end !== selection.end ||
+          JSON.stringify(selected.instructors.map((i) => i.id).sort((a, b) => a - b)) !==
+            JSON.stringify([...selection.instructor_ids].sort((a, b) => a - b))
         )
           throw new AppError(
             409,

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { pool, query, type Connection } from '../db.js';
+import { readSnapshot, query, type Connection } from '../db.js';
 import { AppError } from '../errors.js';
 import { positiveId } from '../services.js';
 import { statisticsPeriodSchema } from '../../shared/statistics.js';
@@ -77,27 +77,13 @@ export async function readSummary(periodId: number, db: Connection, asOf: string
 }
 
 export async function statisticsSummary(periodId: number) {
-  const db = await pool.getConnection();
-  try {
-    // Applies to the next transaction only; pooled session defaults stay unchanged.
-    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-    await db.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
-    const result = await readSummary(periodId, db, new Date().toISOString());
-    await db.commit();
-    return result;
-  } catch (error) {
-    await db.rollback();
-    throw error;
-  } finally {
-    db.release();
-  }
+  return readSnapshot(async (db) => {
+    return readSummary(periodId, db, new Date().toISOString());
+  });
 }
 
 export async function statisticsExpenseBreakdown(periodId: number) {
-  const db = await pool.getConnection();
-  try {
-    await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-    await db.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
+  return readSnapshot(async (db) => {
     const rawPeriod = (
       await query('SELECT id,year,month,status FROM periods WHERE id=?', [periodId], db)
     )[0];
@@ -128,21 +114,14 @@ export async function statisticsExpenseBreakdown(periodId: number) {
     });
     const recurringSummary = summarize(recurring);
     const additionalSummary = summarize(additional);
-    const result = {
+    return {
       period,
       recurring: recurringSummary,
       additional: additionalSummary,
       total: new Decimal(recurringSummary.subtotal).plus(additionalSummary.subtotal).toFixed(2),
       movement_count: recurringSummary.movement_count + additionalSummary.movement_count,
     };
-    await db.commit();
-    return result;
-  } catch (error) {
-    await db.rollback();
-    throw error;
-  } finally {
-    db.release();
-  }
+  });
 }
 export const statistics = Router();
 statistics.get('/statistics/annual', async (req, res) => {
