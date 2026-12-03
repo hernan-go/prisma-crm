@@ -296,7 +296,7 @@ Antes de proponer un retiro, comprobar PR y otras dependencias, referencias docu
 
 ## 10. Deploy productivo
 
-SiteGround SG-2027 está vinculado a GitHub `main`. El propietario integra y despliega manualmente desde esa rama tras confirmar la CI aprobada del SHA exacto en `main`. Mantener pausado el autodeploy y reconfirmar el estado **PAUSADO** antes de la próxima integración. Rehabilitarlo requiere un control efectivo que impida desplegar sin CI aprobada y una decisión expresa. [Última evidencia](PROJECT_STATE.md)
+SiteGround SG-2027 está vinculado a GitHub `main`. El propietario integra y despliega manualmente desde esa rama tras confirmar la CI aprobada del SHA exacto en `main`. Por política permanente del propietario, todos sus proyectos mantienen el autodeploy deshabilitado. Cada despliegue es manual y requiere autorización independiente después de aprobar la CI del SHA integrado. [Última evidencia](PROJECT_STATE.md)
 
 1. Aislar el cambio y revisar alcance, validaciones según riesgo, compatibilidad y recuperación.
 2. Con autorización, el propietario publica la rama candidata y confirma su CI. Luego integra en `main` y confirma la CI del SHA integrado.

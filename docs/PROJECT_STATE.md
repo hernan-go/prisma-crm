@@ -1,8 +1,8 @@
 # OBERON-SYSTEM — Estado actual
 
-## Inicialización OIDC administrativa — implementación local (02/12/2026)
+## Inicialización OIDC administrativa — desplegada (02/12/2026)
 
-La vinculación y el ingreso con Google pueden recuperar su inicialización en una solicitud posterior. Pendiente de revisión e integración. [Validación focalizada](iterations/2026-12-oidc-init-recovery.md)
+A2-F1 integrada y desplegada manualmente en SG-2027 en `c9582f602d8e831087a006dcec8fbbf4de36fb53`. Smoke productivo de sesión anónima aprobado. [Evidencia y límites](iterations/2026-12-oidc-init-recovery.md)
 
 ## Selección inicial del período — desplegada y aceptada (02/12/2026)
 
