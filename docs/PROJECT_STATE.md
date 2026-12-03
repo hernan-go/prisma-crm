@@ -1,5 +1,9 @@
 # OBERON-SYSTEM — Estado actual
 
+## Admisión de solicitudes administrativas (03/12/2026)
+
+A2-F2 ajusta la validación de proxy, el orden del limitador de API, la concurrencia del login heredado y el rechazo de cookies ambiguas. Una derivación simultánea por proceso acota el uso de memoria y puede devolver 429 durante un intento concurrente. La revisión independiente, la integración y el despliegue están pendientes. Antes de desplegar en SG-2027, comprobar el formato del valor efectivo de TRUST_PROXY mediante lectura de la configuración, sin cambiar su número de saltos.
+
 ## Inicialización OIDC administrativa — desplegada (02/12/2026)
 
 A2-F1 integrada y desplegada manualmente en SG-2027 en `c9582f602d8e831087a006dcec8fbbf4de36fb53`. Smoke productivo de sesión anónima aprobado. [Evidencia y límites](iterations/2026-12-oidc-init-recovery.md)

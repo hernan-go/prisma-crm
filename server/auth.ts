@@ -46,11 +46,14 @@ const mysqlStore: SessionStore = {
     await execute('DELETE FROM admin_sessions WHERE token_hash=?', [key]);
   },
 };
+let verifyingLegacyPassword = false;
+
 export type AuthOptions = {
   hash?: string;
   secret?: string;
   store?: SessionStore;
   identityEnabled?: boolean;
+  verifyLegacyPassword?: typeof verifyPassword;
 };
 export function authentication(options: AuthOptions = {}) {
   const hash = options.hash ?? process.env.ADMIN_PASSWORD_HASH ?? '';
@@ -74,25 +77,13 @@ export function authentication(options: AuthOptions = {}) {
           .update(hash + token)
           .digest('hex')
       : undefined;
-  const keyFor = (req: Parameters<RequestHandler>[0]) => {
-    const token = (req.headers.cookie || '')
-      .split(';')
-      .map((c) => c.trim())
-      .find((c) => c.startsWith(`${cookieName()}=`))
-      ?.slice(cookieName().length + 1);
-    return legacyKey(token);
-  };
-  const valid = async (req: Parameters<RequestHandler>[0]) => {
-    const key = keyFor(req);
-    if (!configured || !key) return false;
-    return Number(await store.get(key)) > Date.now();
-  };
   const values = (req: Parameters<RequestHandler>[0], name: string) =>
     (req.headers.cookie || '')
       .split(';')
       .map((c) => c.trim())
       .filter((c) => c.startsWith(name + '='))
       .map((c) => c.slice(name.length + 1));
+  const legacyCookies = (req: Parameters<RequestHandler>[0]) => values(req, cookieName());
   const identityName = () =>
     process.env.NODE_ENV === 'production' ? '__Host-prisma_identity' : 'prisma_identity';
   const identityCookies = (req: Parameters<RequestHandler>[0]) => values(req, identityName());
@@ -130,8 +121,10 @@ export function authentication(options: AuthOptions = {}) {
         : { status: 401 };
     }
     if (!configured) return { status: 503 };
-    const key = keyFor(req);
-    if (!key || !(await valid(req))) return { status: 401 };
+    const tokens = legacyCookies(req);
+    if (tokens.length > 1) return { status: 409 };
+    const key = legacyKey(tokens[0]);
+    if (!key || !(Number(await store.get(key)) > Date.now())) return { status: 401 };
     return {
       principal: { kind: 'legacy' },
       paymentAuthority: {
@@ -236,12 +229,30 @@ export function authentication(options: AuthOptions = {}) {
       res.status(503).json({ message: 'Falta configurar el acceso administrativo.' });
       return;
     }
+    const tokens = legacyCookies(req);
+    if (tokens.length > 1) {
+      res.status(409).json(methodConflict);
+      return;
+    }
     const { password } = z.object({ password: z.string().min(1).max(1024) }).parse(req.body);
-    if (!(await verifyPassword(password, hash))) {
+    if (verifyingLegacyPassword) {
+      res
+        .status(429)
+        .json({ message: 'Acceso temporalmente ocupado. Reintentá en unos segundos.' });
+      return;
+    }
+    verifyingLegacyPassword = true;
+    let valid: boolean;
+    try {
+      valid = await (options.verifyLegacyPassword ?? verifyPassword)(password, hash);
+    } finally {
+      verifyingLegacyPassword = false;
+    }
+    if (!valid) {
       res.status(401).json({ message: 'Contraseña incorrecta.' });
       return;
     }
-    const old = keyFor(req);
+    const old = legacyKey(tokens[0]);
     if (old) await store.delete(old);
     const token = randomBytes(32).toString('hex');
     await store.set(
@@ -254,7 +265,7 @@ export function authentication(options: AuthOptions = {}) {
     res.json({ ok: true });
   });
   router.post('/logout', async (req, res) => {
-    const keys = values(req, cookieName())
+    const keys = legacyCookies(req)
       .map(legacyKey)
       .filter((key): key is string => !!key);
     // Attempt both revocations even if one authority is unavailable. Preserve cookies
