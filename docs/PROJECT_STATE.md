@@ -1,6 +1,8 @@
 # OBERON-SYSTEM — Estado actual
 
-## PWA-6.0 — contrato aprobado, implementación pendiente (04/12/2026)
+PWA-6A-R2 recibió dictamen independiente **APTO para commit, publicación e integración condicionada a CI**. CI candidata e integrada, autodeploy pausado y pruebas físicas/humanas aún pendientes. No habilitar ni desplegar. Pendientes aceptados: WebAuthn físico y validación CLI humana antes de enrolamiento real; compatibilidad de Web Locks y aceptación visual durante PWA-6B; continuidad al reabrir la PWA a evaluar en PWA-6B; política de retención antes de operación sostenida. Baseline candidato `7d8e7535a7fb3c4c3586113bc66480889080db0a`. [Cierre R2](iterations/2026-12-pwa-6a-facilitator-auth.md)
+
+## Antecedente PWA-6.0 — estado al aprobar el contrato (04/12/2026)
 
 A4 integrada por fast-forward en `a3df91c81d485ffe44f2afcad7e21a2158743a5b` y publicada en `main` tras reconfirmar con el propietario que el autodeploy estaba deshabilitado. CI candidata y CI del SHA integrado aprobadas 11/11, verificadas el 04/12/2026. [CI candidata](https://github.com/hernan-go/prisma-crm/actions/runs/47184032276) · [CI del SHA en main](https://github.com/hernan-go/prisma-crm/actions/runs/47364883497)
 

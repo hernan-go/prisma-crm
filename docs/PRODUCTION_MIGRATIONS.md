@@ -1,5 +1,7 @@
 # OBERON-SYSTEM — Migraciones productivas
 
+La 026 de PWA-6A se probó exclusivamente en laboratorios descartables. Queda fuera del inventario aplicado en producción. [Informe local](iterations/2026-12-pwa-6a-facilitator-auth.md)
+
 Fuente operativa para preparar y ejecutar migraciones productivas. Toda ejecución requiere autorización específica. El DDL aplicado es inmutable.
 
 ## Estado productivo al 01/12/2026

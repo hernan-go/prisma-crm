@@ -7,6 +7,8 @@ import { resolve, posix } from 'node:path';
 import { api } from './routes.js';
 import { AppError } from './errors.js';
 import { authentication, type AuthOptions } from './auth.js';
+import { configuredRP, facilitatorRouter } from './facilitator-http.js';
+import { atomic } from './facilitator-store.js';
 import { createPortalHttp, type PortalHttpOptions } from './portal-http.js';
 import { portalEnvironment, portalRecoveryEnvironment } from './portal-http-runtime.js';
 import { bindingRouter, bindingEnvironment, type BindingHttpOptions } from './binding-http.js';
@@ -45,6 +47,21 @@ export function createApp(
     portalOptions === false ? undefined : (portalOptions ?? portalEnvironment()),
     portalOptions === undefined ? portalRecoveryEnvironment() : undefined,
   );
+  const auth = authentication({
+    ...authOptions,
+    identityEnabled: authOptions.identityEnabled ?? binding?.loginEnabled ?? false,
+  });
+  app.use('/api/facilitators', facilitatorRouter(auth.guard));
+  app.get('/app/facilitadores', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!configuredRP()) return res.sendStatus(503);
+    try {
+      await atomic(async () => undefined);
+      return res.sendFile(resolve('dist/client/portal.html'));
+    } catch {
+      return res.sendStatus(503);
+    }
+  });
   app.use('/api/portal', portal.api);
   app.use('/app', portal.app);
   app.use(bindingRouter(binding));
@@ -75,10 +92,6 @@ export function createApp(
         return res.status(403).json({ message: 'Solicitud externa no permitida.' });
     }
     next();
-  });
-  const auth = authentication({
-    ...authOptions,
-    identityEnabled: authOptions.identityEnabled ?? binding?.loginEnabled ?? false,
   });
   app.use('/api/auth', auth.router);
   app.use('/api', auth.guard);

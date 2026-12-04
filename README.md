@@ -1,5 +1,7 @@
 # OBERON-SYSTEM
 
+PWA-6A agrega accesos de facilitadores y administración reforzada, deshabilitados por defecto. [Informe local](docs/iterations/2026-12-pwa-6a-facilitator-auth.md)
+
 OBERON-SYSTEM es el nombre vigente del producto. PRISMA identifica a la institución y se conserva en registros históricos. El repositorio público mantiene su nombre histórico mientras queda pendiente el renombrado. [hernan-go/prisma-crm](https://github.com/hernan-go/prisma-crm)
 
 El alta manual de pagos requiere un cliente actualizado y una clave por intención. Ante una respuesta incierta, usá **Verificar registro** o **Cancelar intento de registro** con confirmación explícita. Cancelar el intento no elimina un pago confirmado; no descartes una referencia sin resolución del servidor. [Procedimiento de recuperación](docs/iterations/2026-11-n1-payment-idempotency.md).

@@ -36,6 +36,20 @@ export async function migrate(through?: string, directory = resolve('server/migr
       if (name === '025.sql')
         await inspectPaymentSchema(c, (found as RowDataPacket[]).length ? 'registered' : 'before');
       if ((found as any[]).length) continue;
+      if (name === '026.sql') {
+        const [baseline] = await c.query<RowDataPacket[]>(
+          "SELECT name FROM schema_migrations WHERE name IN ('021.sql','022.sql','023.sql','024.sql','025.sql')",
+        );
+        const [partial] = await c.query<RowDataPacket[]>(
+          `SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+           AND TABLE_NAME IN ('facilitator_profiles','facilitator_assignments','facilitator_owners',
+             'facilitator_keys','facilitator_sessions','facilitator_challenges','facilitator_delegations','facilitator_events')`,
+        );
+        if (baseline.length !== 5 || partial.length)
+          throw new Error(
+            '026.sql detenida: baseline incompleto o esquema parcial. Revisá el inventario.',
+          );
+      }
       if (name === '024.sql') {
         const [paymentHistory] = await c.execute<RowDataPacket[]>(
           "SELECT name FROM schema_migrations WHERE name='025.sql'",

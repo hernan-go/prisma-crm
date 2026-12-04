@@ -1,5 +1,7 @@
 # OBERON-SYSTEM — Decisiones de producto y arquitectura
 
+PWA-6A conserva Google individual para participantes. La administración de Accesos PWA combina una sesión CRM vigente con WebAuthn individual vinculado. El portal verifica por separado la capacidad explícita del propietario para delegar. [Informe local](iterations/2026-12-pwa-6a-facilitator-auth.md)
+
 ## PWA-6.0 — contrato de facilitadores (04/12/2026)
 
 El propietario aprobó el [contrato funcional de PWA-6](iterations/2026-12-pwa-6-facilitators.md). El [registro de continuidad](iterations/2026-12-pwa-6-facilitators.md#continuidad-y-decisiones-reemplazadas) identifica las cláusulas históricas reemplazadas, incluido el cambio obligatorio de contraseña de PWA-011. QG-036 sigue vigente. El diseño técnico de PWA-6A queda propuesto y el portal permanece deshabilitado.

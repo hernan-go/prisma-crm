@@ -24,7 +24,7 @@ it('keeps DB-free validation separate from isolated, sequential matrix services'
   expect(integrations).not.toContain('continue-on-error');
 });
 
-it('runs exactly ten enabled MySQL suites once each, without parallel files', () => {
+it('runs exactly eleven enabled MySQL suites once each, without parallel files', () => {
   const enabled = readdirSync('tests')
     .filter((name) => name.endsWith('.test.ts'))
     .filter((name) =>
@@ -33,10 +33,11 @@ it('runs exactly ten enabled MySQL suites once each, without parallel files', ()
       ),
     )
     .map((name) => `tests/${name}`);
-  expect(suites).toHaveLength(10);
+  expect(suites).toHaveLength(11);
   expect([...suites].sort()).toEqual([
     'tests/binding-b2-db.test.ts',
     'tests/education-db.test.ts',
+    'tests/facilitator-db.test.ts',
     'tests/identity-bindings-db.test.ts',
     'tests/identity-db.test.ts',
     'tests/integration.test.ts',
@@ -108,6 +109,7 @@ it('keeps each migration baseline in its owning suite, with an explicit annual f
     'tests/binding-b2-db.test.ts': "await migrate('019.sql')",
     'tests/statistics-annual-db.test.ts': 'await prepareAnnualFixture()',
     'tests/portal-db.test.ts': "await migrate('020.sql')",
+    'tests/facilitator-db.test.ts': "await migrate('025.sql')",
     'tests/education-db.test.ts': "await migrate('022.sql')",
     'tests/payment-creation-db.test.ts': "await migrate('023.sql')",
     'tests/payment-receipts-db.test.ts': "await migrate('023.sql')",
@@ -122,7 +124,7 @@ it('keeps each migration baseline in its owning suite, with an explicit annual f
   expect(annual).toContain('toHaveLength(2)');
 });
 
-it('documents the implemented isolation, command and all ten baselines', () => {
+it('documents the implemented isolation, command and all eleven baselines', () => {
   const documentation = readFileSync('docs/WORKFLOW.md', 'utf8');
   for (const suite of suites) expect(documentation).toContain(suite.replace('tests/', ''));
   expect(documentation).toContain('max-parallel: 1');

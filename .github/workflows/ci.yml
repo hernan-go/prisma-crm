@@ -29,6 +29,7 @@ jobs:
           - tests/binding-b2-db.test.ts
           - tests/portal-db.test.ts
           - tests/education-db.test.ts
+          - tests/facilitator-db.test.ts
           - tests/payment-creation-db.test.ts
           - tests/payment-receipts-db.test.ts
     # Each matrix job gets a NEW service, schema, user, UUID and marker.

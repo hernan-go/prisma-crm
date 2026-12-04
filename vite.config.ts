@@ -30,7 +30,7 @@ export default defineConfig({
         // Local visual shell only. All authorization remains in the API.
         bypass(req) {
           const path = req.url?.split('?')[0];
-          if (req.method === 'GET' && (path === '/app' || path === '/app/')) return '/portal.html';
+          if (req.method === 'GET' && (path === '/app' || path === '/app/' || path === '/app/facilitadores')) return '/portal.html';
         },
       },
     },

@@ -125,6 +125,28 @@ export async function linkExternalIdentity(
   }
 }
 async function revokeAll(db: Connection, userId: string) {
+  if ((await query("SELECT name FROM schema_migrations WHERE name='026.sql'", [], db)).length) {
+    await execute(
+      'UPDATE facilitator_owners SET revision=revision+1 WHERE user_id=?',
+      [userId],
+      db,
+    );
+    await execute(
+      'UPDATE facilitator_assignments SET revision=revision+1 WHERE user_id=?',
+      [userId],
+      db,
+    );
+    await execute(
+      'UPDATE facilitator_profiles SET credential_revision=credential_revision+1 WHERE user_id=?',
+      [userId],
+      db,
+    );
+    await execute(
+      'UPDATE facilitator_sessions SET revoked_at=CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000 AS UNSIGNED) WHERE user_id=? AND revoked_at IS NULL',
+      [userId],
+      db,
+    );
+  }
   await execute(
     'UPDATE identity_sessions SET revoked_at=GREATEST(created_at,?) WHERE user_id=? AND revoked_at IS NULL',
     [Date.now(), userId],

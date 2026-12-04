@@ -1,0 +1,46 @@
+.facilitator-access {
+  max-width: 44rem;
+  margin: 1rem auto;
+  padding: 1rem;
+  background: white;
+  color: #203832;
+  border: 1px solid #cad7d2;
+  border-radius: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.facilitator-access :is(fieldset, form, label, details) {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0.5rem 0;
+  padding: 0;
+  border: 0;
+}
+.facilitator-access :is(input, select, button, summary) {
+  min-height: 44px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0.5rem;
+  font: inherit;
+}
+.facilitator-access :is(input, select) {
+  background: white;
+  color: #203832;
+  border: 1px solid #627870;
+}
+.facilitator-access button {
+  color: white;
+  background: #14564b;
+  border: 0;
+  border-radius: 0.4rem;
+  cursor: pointer;
+  margin: 0.2rem;
+}
+.facilitator-access :focus-visible {
+  outline: 3px solid #914200;
+  outline-offset: 2px;
+}
+.facilitator-access button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}

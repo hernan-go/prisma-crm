@@ -14,6 +14,7 @@ import type {
 import './education-access.css';
 import { AccessConfirmation } from './EducationConfirmation';
 import { ParticipantBinding } from './ParticipantBinding';
+import { FacilitatorAccess } from './FacilitatorAccess';
 
 const root = '/education-access';
 const statusLabel = {
@@ -43,6 +44,7 @@ export function EducationAccess() {
         title="Accesos PWA"
         description="Tres meses de acceso al contenido disponible y a las incorporaciones durante ese período. Sin renovación automática."
       />
+      <FacilitatorAccess administration />
       <section className="panel">
         <h2>Buscar una persona existente</h2>
         <Field label="Nombre, apellido o identificador CRM (mínimo 2 caracteres)">

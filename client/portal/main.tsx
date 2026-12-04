@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { PortalView } from './PortalView';
 import { usePortalAuth } from './usePortalAuth';
 import './portal.css';
+import { FacilitatorAccess } from '../FacilitatorAccess';
 function Portal() {
   return <PortalView {...usePortalAuth()} />;
 }
@@ -25,6 +26,6 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
 }
 createRoot(document.getElementById('root')!).render(
   <Boundary>
-    <Portal />
+    {location.pathname === '/app/facilitadores' ? <main><FacilitatorAccess /></main> : <Portal />}
   </Boundary>,
 );

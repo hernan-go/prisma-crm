@@ -1,0 +1,728 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import { claimTab, contextFingerprint, reclaimTabs } from './facilitator-tab';
+import {
+  forgetIntent,
+  pendingEnrollments,
+  pendingIntent,
+  reserveIntent,
+  type MutationScope,
+  type Pending,
+} from './facilitator-intents';
+import './facilitator-access.css';
+
+type Item = { id: number; name: string };
+type Directory = {
+  profiles: { user_id: string; display_name: string; suspended: number }[];
+  instructors: Item[];
+  activities: Item[];
+  assignments: { user_id: string; activity_id: number }[];
+  delegations: { id: string; user_id: string; activity_id: number }[];
+  sessions: { id: string; user_id: string; expires_at: number }[];
+};
+type PersonalAccess = { user: string; activities: Item[] };
+type OperationState = { state: 'unknown' | 'confirmed' | 'cancelled' };
+type WindowInfo = { id: string; expiresAt: number; warnAt: number; activity: number; name: string };
+const ready = new Map<boolean, Promise<unknown>>();
+async function request<T>(
+  administration: boolean,
+  action: string,
+  body: unknown,
+  proof = '',
+  delegation = '',
+): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Oberon-Request': '1',
+    'X-Oberon-Tab': await claimTab(administration),
+  };
+  if (administration) headers['X-Oberon-Context'] = 'crm';
+  if (proof) headers['X-Oberon-Authority'] = proof;
+  if (delegation) headers['X-Oberon-Delegation'] = delegation;
+  const fetchRequest = (route = action, payload = body) =>
+    fetch('/api/facilitators/' + route, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+  const response = ['login', 'begin', 'finish'].includes(action)
+    ? await navigator.locks.request('oberon:facilitator:cookies', async () => {
+        const first = await fetchRequest();
+        if (first.status !== 429) return first;
+        const limit = await first
+          .clone()
+          .json()
+          .catch(() => null);
+        if (
+          limit?.code !== 'FACILITATOR_CONTEXT_LIMIT' ||
+          !Array.isArray(limit.contexts) ||
+          limit.contexts.length > 6
+        )
+          return first;
+        const presented: unknown[] = limit.contexts;
+        const contexts = presented.filter(
+          (id): id is string => typeof id === 'string' && contextFingerprint.test(id),
+        );
+        let reclaimed = false;
+        await reclaimTabs([...new Set(contexts)], async (orphaned) => {
+          const result = await fetchRequest('reclaim', { contexts: orphaned });
+          reclaimed = result.ok;
+        });
+        return reclaimed ? fetchRequest() : first;
+      })
+    : await fetchRequest();
+  if (!response.ok) throw new RequestFailure(response.status);
+  return response.json();
+}
+class RequestFailure extends Error {
+  constructor(readonly status: number) {
+    super('Solicitud rechazada o sin confirmar.');
+  }
+}
+function choices(items: Item[]) {
+  return items.map((item) => (
+    <option key={item.id} value={item.id}>
+      {item.name}
+    </option>
+  ));
+}
+export function FacilitatorAccess({ administration = false }: { administration?: boolean }) {
+  const send = useCallback(
+    <T,>(action: string, body: unknown, proof = '', delegation = '') =>
+      request<T>(administration, action, body, proof, delegation),
+    [administration],
+  );
+  const [pending, setPending] = useState<Pending>();
+  const [cancellable, setCancellable] = useState<string>();
+  const busyRef = useRef(false);
+  const [available, setAvailable] = useState(false);
+  const [proof, setProof] = useState('');
+  const [directory, setDirectory] = useState<Directory>();
+  const [selected, select] = useState('');
+  const [personal, setPersonal] = useState<PersonalAccess>();
+  const [ownerId, setOwnerId] = useState('');
+  const activities = personal?.activities;
+  const [delegated, setDelegated] = useState<WindowInfo>();
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    let active = true;
+    let init = ready.get(administration);
+    if (!init) {
+      init = send('logout', { kind: 'owner' });
+      ready.set(administration, init);
+    }
+    void init
+      .then(() => send('available', {}))
+      .then(async () => {
+        if (!active) return;
+        if (!administration) {
+          const result = await send<PersonalAccess>('me', {}).catch(() => undefined);
+          if (!active) return;
+          if (result) setPersonal(result);
+        }
+        setAvailable(true);
+      })
+      .catch(() => {
+        ready.delete(administration);
+        if (active) setAvailable(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [administration, send]);
+  const personalId = personal?.user ?? '';
+  const verifiedOwner = proof ? ownerId : '';
+  const ownerScope = administration ? 'admin' : 'delegation';
+  const loadPending = useCallback(() => {
+    setPending(
+      pendingIntent('personal', personalId) ??
+        pendingIntent(ownerScope, verifiedOwner) ??
+        pendingIntent('key', verifiedOwner),
+    );
+  }, [personalId, ownerScope, verifiedOwner]);
+  useEffect(() => {
+    loadPending();
+    window.addEventListener('storage', loadPending);
+    return () => window.removeEventListener('storage', loadPending);
+  }, [loadPending]);
+  useEffect(() => {
+    if (!delegated) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [delegated]);
+  useEffect(() => {
+    if (!delegated) return;
+    let active = true;
+    const check = () => {
+      if (Date.now() >= delegated.expiresAt) return;
+      void send('activity', { activity: delegated.activity }, '', delegated.id).catch(() => {
+        if (active) {
+          setDelegated(undefined);
+          setDirectory(undefined);
+          setProof('');
+          setMessage('La delegación ya no está disponible. Volvé a verificar tu identidad.');
+        }
+      });
+    };
+    const timer = window.setInterval(check, 30000);
+    window.addEventListener('focus', check);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+    };
+  }, [delegated, send]);
+  useEffect(() => {
+    if (delegated || (!proof && !activities) || busy) return;
+    let active = true;
+    const check = async () => {
+      try {
+        if (proof) {
+          const result = await send<Directory>('profiles', {}, proof);
+          if (active) setDirectory(result);
+        } else {
+          const result = await send<PersonalAccess>('me', {});
+          if (active) setPersonal(result);
+        }
+      } catch {
+        if (active) {
+          setProof('');
+          setDirectory(undefined);
+          setPersonal(undefined);
+          setMessage('Volvé a verificar tu acceso.');
+        }
+      }
+    };
+    window.addEventListener('focus', check);
+    const timer = window.setInterval(check, 60000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+    };
+  }, [proof, activities, delegated, busy, send]);
+  async function run(work: () => Promise<string>) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setMessage('');
+    try {
+      setMessage(await work());
+    } catch {
+      setMessage('Operación sin confirmar. Revisá tu acceso y el resultado antes de reintentar.');
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+  function form(work: (data: FormData) => Promise<string>) {
+    return (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const data = new FormData(event.currentTarget);
+      event.currentTarget.reset();
+      void run(() => work(data));
+    };
+  }
+  async function refresh(authority: string) {
+    const result = await send<Directory>('profiles', {}, authority);
+    setDirectory(result);
+  }
+  async function authenticate(kind: 'register' | 'verify', value: string) {
+    if (kind === 'register') {
+      const result = await send<
+        { enrollmentUser: string } & (
+          | Parameters<typeof startRegistration>[0]['optionsJSON']
+          | { state: 'confirmed' | 'cancelled'; operation: string }
+        )
+      >('begin', { kind, value, recovery: pendingEnrollments() });
+      const { enrollmentUser, ...optionsJSON } = result;
+      const previous = pendingIntent('key', enrollmentUser);
+      if ('state' in optionsJSON) {
+        await clearPending({
+          actor: enrollmentUser,
+          scope: 'key',
+          operation: optionsJSON.operation,
+        });
+        return optionsJSON.state === 'confirmed'
+          ? 'Credencial registrada.'
+          : 'Enrolamiento cancelado.';
+      }
+      const response = await startRegistration({ optionsJSON });
+      await mutate('key', 'finish', { kind, challenge: optionsJSON.challenge, response }, '', '', {
+        actor: enrollmentUser,
+        previous,
+      });
+      return 'Credencial registrada. Verificá tu identidad para continuar.';
+    }
+    const optionsJSON = await send<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
+      'begin',
+      { kind, value },
+    );
+    const response = await startAuthentication({ optionsJSON });
+    const result = await send<{ proof: string }>('finish', {
+      kind,
+      challenge: optionsJSON.challenge,
+      response,
+    });
+    setOwnerId(value.toLowerCase());
+    setProof(result.proof);
+    await refresh(result.proof);
+    return 'Identidad verificada.';
+  }
+  async function clearPending(intent: Pending) {
+    await forgetIntent(intent);
+    loadPending();
+    setCancellable(undefined);
+  }
+  async function mutate<T>(
+    scope: MutationScope,
+    action: string,
+    input: Record<string, unknown>,
+    authority = '',
+    delegation = '',
+    enrollment?: { actor: string; previous?: Pending },
+  ) {
+    const actor = enrollment?.actor ?? (scope === 'personal' ? personalId : verifiedOwner);
+    const intent = await reserveIntent(scope, actor, enrollment?.previous);
+    if (!enrollment || actor === verifiedOwner) setPending(intent);
+    setCancellable(undefined);
+    try {
+      const result = await send<T>(
+        action,
+        { ...input, operation: intent.operation },
+        authority,
+        delegation,
+      );
+      await clearPending(intent);
+      return result;
+    } catch (error) {
+      if (
+        !enrollment?.previous &&
+        error instanceof RequestFailure &&
+        [401, 403, 422, 429].includes(error.status)
+      ) {
+        await clearPending(intent);
+      } else if (scope === 'personal') setPersonal(undefined);
+      throw error;
+    }
+  }
+  async function resolvePending(intent: Pending, cancel = false) {
+    if (intent.actor !== (intent.scope === 'personal' ? personalId : verifiedOwner))
+      throw Error('Falta verificar la identidad.');
+    const result = await send<OperationState>(
+      'operation',
+      { scope: intent.scope, operation: intent.operation, cancel },
+      intent.scope === 'personal' ? '' : proof,
+    );
+    if (result.state === 'unknown') {
+      setCancellable(intent.operation);
+      return 'Todavía no hay un resultado confirmado. Podés volver a consultar o cancelar la operación.';
+    }
+    if (intent.scope === 'delegation') {
+      await send('logout', { kind: 'owner' });
+      setDelegated(undefined);
+      setDirectory(undefined);
+      setProof('');
+    }
+    await clearPending(intent);
+    if (intent.scope === 'admin' && proof) await refresh(proof);
+    return result.state === 'confirmed' ? 'Operación confirmada.' : 'Operación cancelada.';
+  }
+  async function admin(input: Record<string, unknown>) {
+    const result = await mutate<{ user: string }>('admin', 'admin', input, proof);
+    await refresh(proof);
+    select(result.user);
+    return 'Cambio registrado.';
+  }
+  const profile = directory?.profiles.find((p) => p.user_id === selected);
+  if (!available)
+    return administration ? null : <p role="status">Acceso de facilitadores no disponible.</p>;
+  return (
+    <section className="facilitator-access" aria-label="Acceso de facilitadores">
+      <h2>Facilitadores</h2>
+      <p role="status">{message}</p>
+      <fieldset disabled={busy}>
+        {pending && (
+          <section aria-label="Operación pendiente">
+            <p>Operación pendiente · {pending.operation}</p>
+            <button onClick={() => void run(() => resolvePending(pending))}>
+              Consultar resultado
+            </button>
+            {cancellable === pending.operation && (
+              <button onClick={() => void run(() => resolvePending(pending, true))}>
+                Cancelar si sigue sin confirmar
+              </button>
+            )}
+          </section>
+        )}
+        {delegated ? (
+          <section>
+            <h3>Control delegado · {delegated.name}</h3>
+            <p>Vence a las {new Date(delegated.expiresAt).toLocaleTimeString()}.</p>
+            {now >= delegated.warnAt && (
+              <p role="alert">
+                {now >= delegated.expiresAt ? 'Ventana vencida.' : 'Quedan dos minutos o menos.'}
+              </p>
+            )}
+            <button
+              disabled={now >= delegated.expiresAt}
+              onClick={() =>
+                void run(async () => {
+                  const result = await mutate<WindowInfo>(
+                    'delegation',
+                    'delegate',
+                    { kind: 'renew', id: delegated.id },
+                    '',
+                    delegated.id,
+                  );
+                  setDelegated({ ...delegated, ...result });
+                  return 'Ventana renovada.';
+                })
+              }
+            >
+              Renovar
+            </button>
+            <button
+              onClick={() =>
+                void run(async () => {
+                  if (Date.now() < delegated.expiresAt)
+                    await mutate(
+                      'delegation',
+                      'delegate',
+                      { kind: 'exit', id: delegated.id },
+                      '',
+                      delegated.id,
+                    );
+                  setDelegated(undefined);
+                  await refresh(proof);
+                  return 'Saliste del control delegado.';
+                })
+              }
+            >
+              Salir del control delegado
+            </button>
+          </section>
+        ) : (
+          <>
+            {!administration &&
+              !proof &&
+              (activities ? (
+                <section>
+                  <h3>Mis actividades</h3>
+                  {activities.map((a) => (
+                    <button
+                      key={a.id}
+                      onClick={() =>
+                        void run(
+                          async () => (await send<Item>('activity', { activity: a.id })).name,
+                        )
+                      }
+                    >
+                      {a.name}
+                    </button>
+                  ))}
+                  <form
+                    onSubmit={form(async (d) => {
+                      await mutate('personal', 'password', {
+                        current: d.get('current'),
+                        password: d.get('password'),
+                      });
+                      setPersonal(undefined);
+                      return 'Contraseña actualizada. Volvé a ingresar.';
+                    })}
+                  >
+                    <label>
+                      Contraseña actual
+                      <input
+                        name="current"
+                        type="password"
+                        autoComplete="current-password"
+                        required
+                      />
+                    </label>
+                    <label>
+                      Nueva contraseña
+                      <input
+                        name="password"
+                        type="password"
+                        minLength={12}
+                        autoComplete="new-password"
+                        required
+                      />
+                    </label>
+                    <button>Cambiar contraseña</button>
+                  </form>
+                  <button
+                    onClick={() =>
+                      void run(async () => {
+                        await send('logout', { kind: 'personal' });
+                        setPersonal(undefined);
+                        return 'Sesión cerrada.';
+                      })
+                    }
+                  >
+                    Cerrar sesión
+                  </button>
+                </section>
+              ) : (
+                <form
+                  onSubmit={form(async (d) => {
+                    await send('login', Object.fromEntries(d));
+                    setPersonal(await send<PersonalAccess>('me', {}));
+                    return 'Sesión iniciada.';
+                  })}
+                >
+                  <label>
+                    Correo
+                    <input type="email" name="email" autoComplete="username" required />
+                  </label>
+                  <label>
+                    Contraseña
+                    <input
+                      type="password"
+                      name="password"
+                      autoComplete="current-password"
+                      required
+                    />
+                  </label>
+                  <button>Ingresar</button>
+                </form>
+              ))}
+            {!activities && (
+              <details open={administration || !!proof}>
+                <summary>Acceso de propietarios</summary>
+                <form onSubmit={form((d) => authenticate('verify', String(d.get('user'))))}>
+                  <label>
+                    UUID institucional
+                    <input name="user" required />
+                  </label>
+                  <button>Verificar identidad</button>
+                </form>
+                <form onSubmit={form((d) => authenticate('register', String(d.get('ticket'))))}>
+                  <label>
+                    Autorización supervisada
+                    <input name="ticket" type="password" autoComplete="off" required />
+                  </label>
+                  <button>Registrar credencial</button>
+                </form>
+                {proof && (
+                  <button
+                    onClick={() =>
+                      void run(async () => {
+                        await send('logout', { kind: 'owner' });
+                        setDirectory(undefined);
+                        setProof('');
+                        return 'Sesión cerrada.';
+                      })
+                    }
+                  >
+                    Cerrar sesión de propietario
+                  </button>
+                )}
+                {directory && (
+                  <>
+                    {administration && (
+                      <details>
+                        <summary>Alta de facilitador</summary>
+                        <form
+                          onSubmit={form((d) =>
+                            admin({
+                              kind: 'create',
+                              name: d.get('name'),
+                              user: d.get('user') || null,
+                              instructor: Number(d.get('instructor')),
+                              email: d.get('email'),
+                              password: d.get('password'),
+                            }),
+                          )}
+                        >
+                          <label>
+                            Nombre
+                            <input required name="name" />
+                          </label>
+                          <label>
+                            UUID de identidad existente, si corresponde
+                            <input name="user" />
+                          </label>
+                          <label>
+                            Perfil operativo
+                            <select name="instructor" required>
+                              {choices(directory.instructors)}
+                            </select>
+                          </label>
+                          <label>
+                            Correo de acceso
+                            <input type="email" name="email" required />
+                          </label>
+                          <label>
+                            Contraseña inicial
+                            <input
+                              type="password"
+                              name="password"
+                              autoComplete="new-password"
+                              minLength={12}
+                              required
+                            />
+                          </label>
+                          <p>
+                            Entregá la contraseña en privado tras verificar la identidad del
+                            destinatario.
+                          </p>
+                          <button>Crear acceso</button>
+                        </form>
+                      </details>
+                    )}
+                    <label>
+                      Facilitador
+                      <select value={selected} onChange={(e) => select(e.target.value)}>
+                        <option value="">Elegí un perfil</option>
+                        {directory.profiles.map((p) => (
+                          <option key={p.user_id} value={p.user_id}>
+                            {p.display_name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {profile && (
+                      <>
+                        {administration && (
+                          <>
+                            <button
+                              onClick={() =>
+                                void run(() =>
+                                  admin({
+                                    kind: 'suspend',
+                                    user: selected,
+                                    enabled: !profile.suspended,
+                                  }),
+                                )
+                              }
+                            >
+                              {profile.suspended
+                                ? 'Rehabilitar acceso personal'
+                                : 'Suspender acceso personal'}
+                            </button>
+                            <form
+                              onSubmit={form((d) =>
+                                admin({
+                                  kind: 'reset',
+                                  user: selected,
+                                  password: d.get('password'),
+                                }),
+                              )}
+                            >
+                              <label>
+                                Contraseña de reemplazo para entrega privada
+                                <input
+                                  type="password"
+                                  name="password"
+                                  autoComplete="new-password"
+                                  minLength={12}
+                                  required
+                                />
+                              </label>
+                              <button>Restablecer y cerrar sesiones personales</button>
+                            </form>
+                            {directory.delegations
+                              .filter((d) => d.user_id === selected)
+                              .map((d) => (
+                                <button
+                                  key={d.id}
+                                  onClick={() =>
+                                    void run(() =>
+                                      admin({
+                                        kind: 'revokeDelegation',
+                                        user: selected,
+                                        delegation: d.id,
+                                      }),
+                                    )
+                                  }
+                                >
+                                  Revocar delegación {d.id.slice(0, 8)} · actividad {d.activity_id}
+                                </button>
+                              ))}
+                            {directory.sessions
+                              .filter((s) => s.user_id === selected)
+                              .map((s) => (
+                                <button
+                                  key={s.id}
+                                  onClick={() =>
+                                    void run(() =>
+                                      admin({ kind: 'revoke', user: selected, session: s.id }),
+                                    )
+                                  }
+                                >
+                                  Revocar sesión {s.id.slice(0, 8)} · vence{' '}
+                                  {new Date(Number(s.expires_at)).toLocaleString()}
+                                </button>
+                              ))}
+                          </>
+                        )}
+                        {directory.activities.map((a) => {
+                          const assigned = directory.assignments.some(
+                            (g) => g.user_id === selected && g.activity_id === a.id,
+                          );
+                          return (
+                            <div key={a.id}>
+                              {administration && (
+                                <button
+                                  onClick={() =>
+                                    void run(() =>
+                                      admin({
+                                        kind: 'assign',
+                                        user: selected,
+                                        activity: a.id,
+                                        enabled: !assigned,
+                                      }),
+                                    )
+                                  }
+                                >
+                                  {assigned ? 'Desvincular' : 'Asignar'} {a.name}
+                                </button>
+                              )}
+                              {!administration && assigned && (
+                                <button
+                                  onClick={() =>
+                                    void run(async () => {
+                                      const result = await mutate<WindowInfo>(
+                                        'delegation',
+                                        'delegate',
+                                        {
+                                          kind: 'start',
+                                          user: selected,
+                                          activity: a.id,
+                                        },
+                                        proof,
+                                      );
+                                      setNow(Date.now());
+                                      setDelegated({
+                                        ...result,
+                                        activity: a.id,
+                                        name: profile.display_name + ' · ' + a.name,
+                                      });
+                                      return 'Control delegado activo.';
+                                    })
+                                  }
+                                >
+                                  Controlar {a.name}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </>
+                    )}
+                  </>
+                )}
+              </details>
+            )}
+          </>
+        )}
+      </fieldset>
+    </section>
+  );
+}

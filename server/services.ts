@@ -7,6 +7,7 @@ import { activitySchema, enrollmentSchema, personSchema, paymentSchema } from '.
 import { query, execute, peopleTransaction, type Connection } from './db.js';
 import { duplicates, savePerson } from './repositories.js';
 import { AppError, requireFound } from './errors.js';
+import { lockInstitution } from './identity-policy.js';
 import { requireMembership } from './memberships.js';
 export async function personSave(body: unknown, id?: number) {
   const p = personSchema.parse(body);
@@ -177,7 +178,22 @@ export async function activitySave(body: unknown, id?: number) {
   const p = activitySchema.parse(body);
   return peopleTransaction(async (db) => {
     if (id) {
-      requireFound((await query('SELECT id FROM activities WHERE id=? FOR UPDATE', [id], db))[0]);
+      const facilitatorSchema =
+        (await query("SELECT name FROM schema_migrations WHERE name='026.sql'", [], db)).length > 0;
+      if (facilitatorSchema) await lockInstitution(db);
+      const [previous] = await query<{ active: number }>(
+        'SELECT active FROM activities WHERE id=? FOR UPDATE',
+        [id],
+        db,
+      );
+      requireFound(previous);
+      if (previous.active && !p.active && facilitatorSchema) {
+        await execute(
+          'UPDATE facilitator_assignments SET revision=revision+1 WHERE activity_id=?',
+          [id],
+          db,
+        );
+      }
       await execute(
         'UPDATE activities SET name=?,active=?,mode=? WHERE id=?',
         [p.name, p.active, p.mode, id],

@@ -254,7 +254,28 @@ export async function instructorSave(body: unknown, iid?: number) {
     const portal = await preparePortalMutation(db);
     const fields = ['name', 'surname', 'dni', 'phone', 'email', 'address', 'active'] as const;
     if (iid) {
-      requireFound((await query('SELECT id FROM instructors WHERE id=?', [iid], db))[0]);
+      const [previous] = await query<{ active: number }>(
+        'SELECT active FROM instructors WHERE id=? FOR UPDATE',
+        [iid],
+        db,
+      );
+      requireFound(previous);
+      if (
+        previous.active &&
+        !p.active &&
+        (await query("SELECT name FROM schema_migrations WHERE name='026.sql'", [], db)).length
+      ) {
+        await execute(
+          'UPDATE facilitator_profiles SET credential_revision=credential_revision+1 WHERE instructor_id=?',
+          [iid],
+          db,
+        );
+        await execute(
+          'UPDATE facilitator_assignments a JOIN facilitator_profiles p ON p.user_id=a.user_id SET a.revision=a.revision+1 WHERE p.instructor_id=?',
+          [iid],
+          db,
+        );
+      }
       await execute(
         `UPDATE instructors SET ${fields.map((f) => f + '=?').join(',')} WHERE id=?`,
         [...fields.map((f) => p[f]), iid],

@@ -210,6 +210,14 @@ export async function deleteCatalogInDB(
     );
     await execute('DELETE FROM activity_allowed_days WHERE activity_id=?', [id], db);
   } else {
+    if ((await query("SELECT name FROM schema_migrations WHERE name='026.sql'", [], db)).length) {
+      await rejectReferences(
+        db,
+        'SELECT user_id FROM facilitator_profiles WHERE instructor_id=?',
+        [id],
+        'El facilitador conserva accesos PWA. Inactivalo para conservar su historial.',
+      );
+    }
     await rejectReferences(
       db,
       'SELECT id FROM activities WHERE instructor_id=?',
@@ -251,8 +259,7 @@ export async function deleteCatalogInDB(
   try {
     await execute(`DELETE FROM ${kind} WHERE id=?`, [id], db);
   } catch (error) {
-    // Educational FK references (including inactive/history) remain authoritative.
-    // Throw inside the transaction so allowed-day deletion is rolled back too.
+    // Foreign keys preserve historical references and the transaction rolls back cleanup.
     if (
       kind === 'activities' &&
       (error as { code?: string } | null)?.code === 'ER_ROW_IS_REFERENCED_2'
