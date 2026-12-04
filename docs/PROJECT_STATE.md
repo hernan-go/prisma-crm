@@ -1,8 +1,14 @@
 # OBERON-SYSTEM — Estado actual
 
+## PWA-6.0 — contrato aprobado, implementación pendiente (04/12/2026)
+
+A4 integrada por fast-forward en `a3df91c81d485ffe44f2afcad7e21a2158743a5b` y publicada en `main` tras reconfirmar con el propietario que el autodeploy estaba deshabilitado. CI candidata y CI del SHA integrado aprobadas 11/11, verificadas el 04/12/2026. [CI candidata](https://github.com/hernan-go/prisma-crm/actions/runs/47184032276) · [CI del SHA en main](https://github.com/hernan-go/prisma-crm/actions/runs/47364883497)
+
+El [contrato funcional de PWA-6](iterations/2026-12-pwa-6-facilitators.md) quedó aprobado. PWA-6A cuenta con una propuesta técnica y criterios de aceptación. Su implementación sigue pendiente de autorización. El portal permanece deshabilitado.
+
 ## A4 — cierre preventivo QA-1B
 
-[QG-036](DECISIONS.md#qg-036--crm-y-portal-pwa-03122026) aprobada, pendiente de implementación. El CRM conserva su identidad y alcance en `/`. El portal único para facilitadores y participantes se proyecta en `/app/`. PWA-6 sigue sin iniciar y requiere aprobación de alcance. El portal permanece deshabilitado. [Cierre y evidencia de A4](iterations/2026-12-a4-pwa-readiness.md)
+[QG-036](DECISIONS.md#qg-036--crm-y-portal-pwa-03122026) aprobada, pendiente de implementación. El CRM conserva su identidad y alcance en `/`. El portal único para facilitadores y participantes se proyecta en `/app/`. [Cierre y evidencia de A4](iterations/2026-12-a4-pwa-readiness.md)
 
 ## A3 — integrada y desplegada (03/12/2026)
 

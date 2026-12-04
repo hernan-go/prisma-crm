@@ -14,6 +14,8 @@ Implementa personas con archivo lógico y contacto de emergencia; períodos vac�
 
 El acceso administrativo vigente usa una autoridad compartida temporal, aceptada por el propietario. El acceso compartido excluye el módulo educativo administrativo. Google OAuth administrativo queda diferido. El portal educativo sigue deshabilitado y la apertura de accesos externos tiene controles de seguridad propios. [Decisiones de acceso](docs/DECISIONS.md#vigencia-operativa-al-01122026)
 
+El [contrato de PWA-6 para facilitadores](docs/iterations/2026-12-pwa-6-facilitators.md) está aprobado y pendiente de implementación.
+
 G1 y N2 están desplegadas en SG-2027. Sigue pendiente observar el primer cobro legítimo de G1 y la primera emisión legítima de N2, junto con numeración, histórico y exportación. [Estado operativo](docs/PROJECT_STATE.md) · [Prioridades](docs/ROADMAP.md)
 
 Incluye pagos parciales a facilitadores por actividad y período y un asesor empresarial consultivo mediante MCP privado, sin escritura económica autónoma. El alcance actual excluye registro público, acceso educativo operativo, Inglés, inversiones generales y copia automática de inscripciones. [Arquitectura](docs/ARCHITECTURE.md)

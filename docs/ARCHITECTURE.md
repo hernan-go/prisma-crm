@@ -18,6 +18,10 @@ G4 reserva el UUID y lo vincula a una autoridad efectiva en el journal 024. La e
 
 OBERON-SYSTEM es el nombre vigente del producto. PRISMA identifica a la institución y permanece en sus documentos históricos y contratos que la referencian. El renombrado técnico del repositorio pertenece a [N3](ROADMAP.md#n3--normalización-de-repositorio-y-cicd).
 
+## Portal de facilitadores — PWA-6
+
+QG-036 define el portal común en `/app/`. El [contrato de PWA-6](iterations/2026-12-pwa-6-facilitators.md) define las capacidades por actividad y el control delegado. La [preparación técnica de PWA-6A](iterations/2026-12-pwa-6-facilitators.md#preparación-técnica-de-pwa-6a) describe la convivencia con sesiones CRM y el piloto sellado, y propone el modelo de autorización y auditoría. Implementación pendiente. El contraste PWA-3A.4 es histórico.
+
 ## PWA-3B.3 — ubicación administrativa actual (25/11/2026)
 
 La sección principal «Accesos PWA» usa `/accesos-pwa` y el menú compartido de

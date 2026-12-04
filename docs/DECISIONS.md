@@ -1,5 +1,9 @@
 # OBERON-SYSTEM — Decisiones de producto y arquitectura
 
+## PWA-6.0 — contrato de facilitadores (04/12/2026)
+
+El propietario aprobó el [contrato funcional de PWA-6](iterations/2026-12-pwa-6-facilitators.md). El [registro de continuidad](iterations/2026-12-pwa-6-facilitators.md#continuidad-y-decisiones-reemplazadas) identifica las cláusulas históricas reemplazadas, incluido el cambio obligatorio de contraseña de PWA-011. QG-036 sigue vigente. El diseño técnico de PWA-6A queda propuesto y el portal permanece deshabilitado.
+
 ## QG-036 — CRM y portal PWA (03/12/2026)
 
 El propietario aprobó la alternativa B. El CRM administrativo conserva su identidad de instalación y su alcance en `/`. Facilitadores y participantes tendrán un único portal PWA en `/app/`. El servidor autorizará las interfaces y funciones disponibles. El CRM y el portal compartirán backend, dominio y base de datos. Las actualizaciones se aplicarán sin reinstalación habitual.
@@ -135,6 +139,8 @@ intervalo [inicio,fin); renovación desde max(ahora, fin no revocado).
 PWA-2B.2 requiere autorización nueva; los cortes siguientes conservan su historial.
 
 ## PWA-010–019 — requisitos aprobados, no implementados (22/11/2026)
+
+Registro histórico. Consultá la [vigencia de estas decisiones en PWA-6.0](iterations/2026-12-pwa-6-facilitators.md#continuidad-y-decisiones-reemplazadas).
 
 El propietario aprobó recursos externos en Drive; acceso operativo de facilitadores
 con contraseña temporal y cambio obligatorio; publicación autónoma por actividad

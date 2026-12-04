@@ -1,8 +1,10 @@
 # OBERON-SYSTEM — Roadmap
 
-## Secuencia tras A3
+## Secuencia tras A4
 
-A3 desplegada. [A4](iterations/2026-12-a4-pwa-readiness.md) cierra la evaluación preventiva. [QG-036](DECISIONS.md#qg-036--crm-y-portal-pwa-03122026) está aprobada y pendiente de implementación. Delimitar y aprobar permisos y recorridos de facilitadores antes de iniciar PWA-6. Las decisiones pendientes se agrupan en el [cierre de A3](iterations/2026-12-a3-financial-hardening.md).
+A3 desplegada y [A4](iterations/2026-12-a4-pwa-readiness.md) integrada. Está aprobado el [contrato de PWA-6](iterations/2026-12-pwa-6-facilitators.md), con entregas A–D y PWA-7 después. La preparación de PWA-6A contiene las definiciones técnicas pendientes para iniciar. QG-036 se implementará en PWA-6B. Las decisiones pendientes de A3 se agrupan en su [cierre](iterations/2026-12-a3-financial-hardening.md).
+
+La [issue #14](https://github.com/hernan-go/prisma-crm/issues/14) sigue abierta. PWA-6D cubre los comunicados de facilitadores y PWA-7 completa los flujos de participantes.
 
 ## Selección inicial del período
 
@@ -14,11 +16,13 @@ G1 está desplegada y el smoke de lectura fue aceptado. Se conserva el seguimien
 
 ## Seguimiento N2 — Recibos
 
-N2 (PWA-5B y PWA-5C) está integrada y desplegada en el SHA `0e1b55ffa22cf1fad34c3daf8200fe4789e50a66`, según el propietario. CI candidata y main: 11/11; build manual: salida 0. La primera emisión legítima, numeración, histórico y exportación quedan pendientes de observación, junto con los controles QA residuales de [cierre](iterations/2026-11-n2-reconciliation.md#oberon-codex-08--cierre-documental-01122026). PWA-6 Facilitadores sigue como próximo desarrollo y requiere delimitación y aprobación de alcance; PWA-7 Participantes queda después. No iniciar ninguna por este cierre. Issue #14 y decisiones aprobadas se conservan. El pulido menor queda para UX/UI; importes por actividad excluidos. El portal mantiene controles de apertura independientes.
+N2 (PWA-5B y PWA-5C) está integrada y desplegada en el SHA `0e1b55ffa22cf1fad34c3daf8200fe4789e50a66`, según el propietario. CI candidata y main: 11/11; build manual: salida 0. La primera emisión legítima, numeración, histórico y exportación quedan pendientes de observación, junto con los controles QA residuales de [cierre](iterations/2026-11-n2-reconciliation.md#oberon-codex-08--cierre-documental-01122026). El pulido menor queda para UX/UI; importes por actividad excluidos. El portal mantiene controles de apertura independientes.
 
 ## N3 — Normalización de repositorio y CI/CD
 
 Parcialmente cumplida. Ya operan la vinculación GitHub–SiteGround, CI y despliegue manual controlado. Quedan pendientes el renombrado del repositorio a `oberon-system`, la normalización de referencias y del entorno de trabajo, y la protección de `main`. La transición del vínculo con SiteGround deberá planificarse en esa intervención. [Issue #16](https://github.com/hernan-go/prisma-crm/issues/16)
+
+El propietario aprobó en DG-007 diferir el renombrado integral hasta que PWA-6 y PWA-7 estén desplegadas y estabilizadas. Hasta ejecutar N3, conservar OBERON-SYSTEM como nombre del producto, PRISMA como identidad institucional y `hernan-go/prisma-crm` como repositorio. Preservar historial Git, documentación histórica, migraciones aplicadas e identidad, dominio, alcance e instalación de las PWA.
 
 ## Antecedente — secuencia de recibos después de PWA-4 (25/11/2026)
 
