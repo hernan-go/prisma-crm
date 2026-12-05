@@ -52,22 +52,18 @@ startPortalUpdates();
 createRoot(document.getElementById('root')!).render(
   <Boundary>
     {location.pathname === '/app/facilitadores' ? (
-      <main>
-        <h1>
-          <img
-            width="40"
-            height="40"
-            alt=""
-            src="/branding/icon-192.png?v=85df2d349cbe91c7fac101e13353cb6ae050ae6d24f4e95bce30b7b5583f6dab"
-          />{' '}
-          Portal PRISMA
-        </h1>
+      <>
         {navigator.locks ? (
           <FacilitatorAccess />
         ) : (
-          <p role="alert">Para ingresar necesitás un navegador con Web Locks y conexión segura.</p>
+          <main className="portal-card">
+            <h1>Portal PRISMA</h1>
+            <p role="alert">
+              Para ingresar necesitás un navegador con Web Locks y conexión segura.
+            </p>
+          </main>
         )}
-      </main>
+      </>
     ) : (
       <Portal />
     )}

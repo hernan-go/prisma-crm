@@ -8,11 +8,15 @@ El propietario aprobó el [contrato funcional de PWA-6](iterations/2026-12-pwa-6
 
 ## QG-036 — CRM y portal PWA (03/12/2026)
 
-El propietario aprobó la alternativa B. El CRM administrativo conserva su identidad de instalación y su alcance en `/`. Facilitadores y participantes tendrán un único portal PWA en `/app/`. El servidor autorizará las interfaces y funciones disponibles. El CRM y el portal compartirán backend, dominio y base de datos. Las actualizaciones se aplicarán sin reinstalación habitual. [6B.1-R1](iterations/2026-12-pwa-6b1-portal-infrastructure.md#r1--exclusi%C3%B3n-mutua-durante-actualizaciones-05122026) implementada, probada y aprobada por revisión GPT. F1 corregido. La candidata todavía espera CI. No habilita portal ni piloto.
+El propietario aprobó la alternativa B. El CRM administrativo conserva su identidad de instalación y su alcance en `/`. Facilitadores y participantes tendrán un único portal PWA en `/app/`. El servidor autorizará las interfaces y funciones disponibles. El CRM y el portal compartirán backend, dominio y base de datos. Las actualizaciones se aplicarán sin reinstalación habitual. [6B.1-R1](iterations/2026-12-pwa-6b1-portal-infrastructure.md#r1--exclusi%C3%B3n-mutua-durante-actualizaciones-05122026) integrada con F1 corregido y las CI candidata e integrada aprobadas. El portal y el piloto conservan sus respectivos controles de apertura.
 
-**Aprobada, con infraestructura local en [6B.1](iterations/2026-12-pwa-6b1-portal-infrastructure.md).** Antes de habilitar el portal se validarán la instalación, la convivencia y actualización de los service workers, el cierre de sesión, la compatibilidad entre versiones y la reversión (rollback). [Informe A4](iterations/2026-12-a4-pwa-readiness.md)
+**Aprobada, con infraestructura integrada en [6B.1](iterations/2026-12-pwa-6b1-portal-infrastructure.md).** Antes de habilitar el portal se validarán la instalación, la convivencia y actualización de los service workers, el cierre de sesión, la compatibilidad entre versiones y la reversión (rollback). [Informe A4](iterations/2026-12-a4-pwa-readiness.md)
 
 ## Vigencia operativa al 01/12/2026
+
+## PWA-6B.2 aprobada para candidata
+
+GPT aprobó las revisiones técnica y visual R2 y el propietario aceptó la entrega visual. F1 queda cerrado con una regresión de navegador versionada. La prueba sintética no representa restauración física Android/iOS, WebAuthn físico ni CLI humana. La regresión de navegador F1 aún no forma parte de CI. Fotografía de perfil, compatibilidad y rollback en SG-2027 y migraciones 026/027 en producción siguen pendientes. Portal, admisiones y piloto permanecen cerrados. [Informe](iterations/2026-12-pwa-6b2-facilitator-ux.md)
 
 - **Administración.** El propietario acepta temporalmente la autoridad administrativa compartida por instalación. En G1, el servidor determina y revalida la autoridad efectiva para las operaciones de alta de pagos, sin atribución a una persona. El acceso compartido no otorga acceso al módulo educativo administrativo. Google OAuth administrativo queda diferido. La aceptación de Google Login del 13/11 conserva su alcance histórico.
 - **Apertura.** Habilitar acceso a terceros y activar la PWA requieren evaluaciones y aprobaciones de seguridad independientes. El portal educativo permanece deshabilitado. El despliegue de G1 y la aprobación de N2 no habilitan ninguna apertura.

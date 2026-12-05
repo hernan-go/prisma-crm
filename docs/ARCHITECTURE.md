@@ -1,6 +1,6 @@
 # OBERON-SYSTEM — Arquitectura
 
-PWA-6A separa las sesiones por contexto y verifica actor, identidad efectiva y asignación dentro de la transacción. Accesos PWA exige una sesión CRM vigente vinculada con WebAuthn, y el portal usa una autoridad separada para delegar. [Informe local](iterations/2026-12-pwa-6a-facilitator-auth.md)
+PWA-6A separa las sesiones por contexto y verifica actor, identidad efectiva y asignación dentro de la transacción. Accesos PWA exige una sesión CRM vigente vinculada con WebAuthn, y el portal usa una autoridad separada para delegar. PWA-6B.2 añade workspace de solo lectura y reanudación personal con credencial opaca rotatoria, preservando contexto, vencimiento absoluto y límites de autoridad de 6A/R1. El cliente verifica el contexto previo al restaurar una pestaña. [Informe](iterations/2026-12-pwa-6b2-facilitator-ux.md)
 
 ## Alta manual de pagos
 
@@ -22,7 +22,7 @@ OBERON-SYSTEM es el nombre vigente del producto. PRISMA identifica a la instituc
 
 ## Portal de facilitadores — PWA-6
 
-QG-036 define el portal común en `/app/`. El [contrato de PWA-6](iterations/2026-12-pwa-6-facilitators.md) define las capacidades por actividad y el control delegado. La [preparación técnica de PWA-6A](iterations/2026-12-pwa-6-facilitators.md#preparación-técnica-de-pwa-6a) describe la convivencia con sesiones CRM y el piloto sellado, y propone el modelo de autorización y auditoría. 6A está integrada. [6B.1](iterations/2026-12-pwa-6b1-portal-infrastructure.md) separa los registros de instalación sobre el mismo origen. Express decide la entrada y conserva las autorizaciones de cada operación. Los workers operan en línea y el documento coordina la recarga con Web Locks. El contraste PWA-3A.4 es histórico.
+QG-036 define el portal común en `/app/`. El [contrato de PWA-6](iterations/2026-12-pwa-6-facilitators.md) define las capacidades por actividad y el control delegado. La [preparación técnica de PWA-6A](iterations/2026-12-pwa-6-facilitators.md#preparación-técnica-de-pwa-6a) describe la convivencia con sesiones CRM y el piloto sellado, y propone el modelo de autorización y auditoría. 6A está integrada. [6B.1](iterations/2026-12-pwa-6b1-portal-infrastructure.md) separa los registros de instalación sobre el mismo origen. Express decide la entrada y conserva las autorizaciones de cada operación. Los workers operan en línea y el documento coordina la recarga con Web Locks. El contraste PWA-3A.4 es histórico. [PWA-6B.2](iterations/2026-12-pwa-6b2-facilitator-ux.md) añade la proyección de agenda por perfil efectivo y una credencial de reanudación personal rotativa, ligada al contexto anterior y con vencimiento absoluto.
 
 ## PWA-3B.3 — ubicación administrativa actual (25/11/2026)
 

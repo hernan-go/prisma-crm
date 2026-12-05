@@ -133,6 +133,7 @@ export function withActivity<T>(
   id: string | null,
   activityId: number,
   work: (db: Connection, scope: Scope) => Promise<T>,
+  proof = '',
 ) {
   return atomic(async (db) => {
     if (id) {
@@ -146,14 +147,19 @@ export function withActivity<T>(
         expiresAt: Number(row.expires_at),
       });
     }
-    const actor = await session(db, token, 'personal');
+    const actor = proof
+      ? await privileged(db, await reinforced(db, token, proof))
+      : await session(db, token, 'personal');
+    if (proof && (await profile(db, actor.user_id)).suspended) throw denied();
     await assignment(db, actor.user_id, activityId);
     return work(db, {
       actor: actor.user_id,
       effective: actor.user_id,
       activity: activityId,
       delegation: null,
-      expiresAt: Number(actor.expires_at),
+      expiresAt: proof
+        ? Math.min(Number(actor.expires_at), Number(actor.verified_at) + 3600000)
+        : Number(actor.expires_at),
     });
   });
 }

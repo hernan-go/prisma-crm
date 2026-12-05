@@ -1,5 +1,7 @@
 # PWA-6B.1 — Infraestructura del portal y transición segura
 
+**Cierre R1 (05/12/2026).** Revisión GPT aprobada. Integración por fast-forward sobre `bdd1a4140139bc0781da0f7248c134bf0290a0d6`. La CI candidata [#141](https://github.com/hernan-go/prisma-crm/actions/runs/47476182134) y la CI integrada [#142](https://github.com/hernan-go/prisma-crm/actions/runs/47480211148) aprobaron 12/12 jobs sobre `4bdac4bc08e092887dbd2c5713d914fc82309ea0`. La #142 se verificó como `main` y evento `push`. La rama `codex/pwa-6b1-portal-infrastructure` fue retirada en local y remoto tras verificar que coincidía con el SHA integrado.
+
 04/12/2026 · Revisión local independiente pendiente. Rama `codex/pwa-6b1-portal-infrastructure` sobre `bdd1a4140139bc0781da0f7248c134bf0290a0d6`. [Estado de 6A y ambas CI](../PROJECT_STATE.md). Sin publicación, activación ni cambios de esquema. Último despliegue acreditado A3. Rige el [contrato de facilitadores](2026-12-pwa-6-facilitators.md).
 
 ## Entrada y aislamiento

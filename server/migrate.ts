@@ -50,6 +50,22 @@ export async function migrate(through?: string, directory = resolve('server/migr
             '026.sql detenida: baseline incompleto o esquema parcial. Revisá el inventario.',
           );
       }
+      if (name === '027.sql') {
+        const [baseline] = await c.query<RowDataPacket[]>(
+          "SELECT name FROM schema_migrations WHERE name='026.sql'",
+        );
+        const [partial] = await c.query<RowDataPacket[]>(`
+          SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME='facilitator_sessions' AND COLUMN_NAME='resume_digest'
+          UNION ALL
+          SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME='facilitator_sessions' AND CONSTRAINT_NAME='chk_facilitator_personal_resume'
+        `);
+        if (!baseline.length || partial.length)
+          throw new Error(
+            '027.sql detenida: baseline incompleto o esquema parcial. Revisá el inventario.',
+          );
+      }
       if (name === '024.sql') {
         const [paymentHistory] = await c.execute<RowDataPacket[]>(
           "SELECT name FROM schema_migrations WHERE name='025.sql'",

@@ -1,8 +1,12 @@
 # OBERON-SYSTEM — Roadmap
 
+## PWA-6B.2
+
+R1/R2 aprobadas para candidata. F1 corregido y con regresión versionada, aún fuera de CI. Pendientes: restauración física Android/iOS, WebAuthn físico/CLI humana, foto de perfil, compatibilidad y rollback en SG-2027 y preparación autorizada de 026/027 productivas. Portal, admisiones y piloto continúan cerrados. [Informe](iterations/2026-12-pwa-6b2-facilitator-ux.md)
+
 ## Secuencia tras A4
 
-A3 desplegada y [A4](iterations/2026-12-a4-pwa-readiness.md) integrada. Está aprobado el [contrato de PWA-6](iterations/2026-12-pwa-6-facilitators.md), con entregas A–D y PWA-7 después. [PWA-6A](iterations/2026-12-pwa-6a-facilitator-auth.md) está integrada con CI #140 aprobada 12/12. [PWA-6B.1-R1](iterations/2026-12-pwa-6b1-portal-infrastructure.md#r1--exclusi%C3%B3n-mutua-durante-actualizaciones-05122026) está implementada, probada y aprobada por GPT, en rama candidata. Falta CI candidata e integración. PWA-6B.2 sigue después, con experiencia V2 y continuidad al reabrir. Las decisiones pendientes de A3 se agrupan en su [cierre](iterations/2026-12-a3-financial-hardening.md).
+A3 desplegada y [A4](iterations/2026-12-a4-pwa-readiness.md) integrada. Está aprobado el [contrato de PWA-6](iterations/2026-12-pwa-6-facilitators.md), con entregas A–D y PWA-7 después. [PWA-6A](iterations/2026-12-pwa-6a-facilitator-auth.md) está integrada con CI #140 aprobada 12/12. [PWA-6B.1-R1](iterations/2026-12-pwa-6b1-portal-infrastructure.md#r1--exclusi%C3%B3n-mutua-durante-actualizaciones-05122026) está integrada con ambas CI aprobadas. [PWA-6B.2](iterations/2026-12-pwa-6b2-facilitator-ux.md) está en revisión local con experiencia V2 y continuidad personal al reabrir. Las decisiones pendientes de A3 se agrupan en su [cierre](iterations/2026-12-a3-financial-hardening.md).
 
 La [issue #14](https://github.com/hernan-go/prisma-crm/issues/14) sigue abierta. PWA-6D cubre los comunicados de facilitadores y PWA-7 completa los flujos de participantes.
 

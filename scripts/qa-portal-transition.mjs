@@ -47,7 +47,7 @@ try {
   } finally {
     db.release();
   }
-  await migrate('026.sql');
+  await migrate('027.sql');
   await execute(
     "INSERT INTO identity_users(id,display_name,status) VALUES (?, 'Synthetic owner','enabled'), (?, 'Synthetic A','enabled')",
     [owner, first],
@@ -129,13 +129,14 @@ try {
   const current = (page) =>
     page.waitForFunction(
       () =>
-        !document.documentElement.dataset.previous && document.querySelector('.facilitator-access'),
+        !document.documentElement.dataset.previous &&
+        document.querySelector('.facilitator-access, .fac-workspace'),
     );
   const previousPage = (page) =>
     page.waitForFunction(
       () =>
         document.documentElement.dataset.previous === 'yes' &&
-        document.querySelector('.facilitator-access'),
+        document.querySelector('.facilitator-access, .fac-workspace'),
     );
   const waiting = async (page) => {
     await signal(page);
@@ -251,10 +252,10 @@ try {
     await fill(page.getByLabel('Correo', { exact: true }), emailA);
     await fill(page.getByLabel('Contraseña', { exact: true }), password);
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
-    await page.getByRole('heading', { name: 'Mis actividades' }).waitFor();
+    await page.getByRole('heading', { name: 'Hola, Synthetic A' }).waitFor();
   };
   await login(active, personalPassword);
-  assert.equal(await peer.getByText('Mis actividades').count(), 0);
+  assert.equal(await peer.getByRole('heading', { name: 'Hola, Synthetic A' }).count(), 0);
   const incompatible = await active.evaluate(
     async () =>
       (
@@ -280,6 +281,7 @@ try {
     },
     { times: 1 },
   );
+  await active.getByRole('button', { name: 'Cuenta', exact: true }).click();
   await fill(active.getByLabel('Contraseña actual'), personalPassword);
   await fill(active.getByLabel('Nueva contraseña'), nextPassword);
   await active.getByRole('button', { name: 'Cambiar contraseña' }).click();
@@ -302,6 +304,7 @@ try {
     ).length,
     1,
   );
+  await active.getByRole('button', { name: 'Cuenta', exact: true }).click();
   await active.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
   await active.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
   await active.reload();
@@ -357,8 +360,10 @@ try {
   await fill(ownerPage.getByLabel('UUID institucional'), owner);
   await ownerPage.getByRole('button', { name: 'Verificar identidad' }).click();
   await ownerPage.getByText('Identidad verificada.').waitFor();
-  await ownerPage.getByRole('combobox').selectOption(first);
-  await ownerPage.getByRole('button', { name: 'Controlar Actividad sintética A' }).click();
+  await ownerPage.getByRole('button', { name: 'Abrir menú' }).click();
+  const drawer = ownerPage.getByRole('dialog', { name: 'Menú' });
+  await drawer.getByRole('combobox').selectOption(first);
+  await drawer.getByRole('button', { name: 'Controlar Actividad sintética A' }).click();
   await ownerPage.getByRole('heading', { name: /Control delegado/ }).waitFor();
 
   prior = false;
@@ -384,10 +389,8 @@ try {
             key.startsWith('oberon:facilitator:operation:'),
           ),
           delegated:
-            !!document.querySelector('.facilitator-access h3') &&
-            document
-              .querySelector('.facilitator-access h3')
-              .textContent.startsWith('Control delegado'),
+            !!document.querySelector('.fac-delegated h3') &&
+            document.querySelector('.fac-delegated h3').textContent.startsWith('Control delegado'),
           attempted: !!window.sessionStorage.getItem('oberon:portal:reload'),
         };
       }),

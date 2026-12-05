@@ -21,6 +21,12 @@ import {
 import { administer, changePassword, login } from './facilitator-accounts.js';
 import { changeDelegation, delegationCommand, withActivity } from './facilitator-access.js';
 import { begin, finish } from './facilitator-webauthn.js';
+import { facilitatorAgenda, workspaceProfile } from './facilitator-workspace.js';
+import {
+  linkPersonalResume,
+  locatePersonalResume,
+  rotatePersonalResume,
+} from './facilitator-resume.js';
 
 export function configuredRP() {
   const production = process.env.NODE_ENV === 'production';
@@ -60,6 +66,11 @@ function cookie(req: Request, name: string) {
     .regex(/^[\w-]{43}$/)
     .parse(values[0].slice(name.length + 1));
 }
+const resumeCommand = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('link') }),
+  z.strictObject({ kind: z.literal('locate') }),
+  z.strictObject({ kind: z.literal('rotate'), context: z.string().regex(/^[0-9a-f]{64}$/) }),
+]);
 export function facilitatorRouter(crmGuard: RequestHandler) {
   const router = express.Router();
   const rp = configuredRP();
@@ -93,7 +104,7 @@ export function facilitatorRouter(crmGuard: RequestHandler) {
     next();
   });
   router.use(rateLimit({ ...limited, limit: 120 }), express.json({ limit: '32kb' }));
-  router.use(['/login', '/begin', '/finish'], rateLimit(limited));
+  router.use(['/login', '/begin', '/finish', '/resume'], rateLimit(limited));
   router.use(
     '/login',
     rateLimit({
@@ -124,6 +135,7 @@ export function facilitatorRouter(crmGuard: RequestHandler) {
       const ownerCookie = prefix + 'owner_' + tab,
         browserCookie = prefix + 'browser_' + tab;
       const personalCookie = prefix + 'personal_' + tab;
+      const resumeCookie = prefix + 'resume_' + tab;
       const personal = cookie(req, personalCookie),
         actor = cookie(req, ownerCookie),
         browser = cookie(req, browserCookie);
@@ -136,13 +148,15 @@ export function facilitatorRouter(crmGuard: RequestHandler) {
         !['available', 'begin', 'finish', 'admin', 'profiles', 'operation'].includes(action)
       )
         throw denied();
-      if (delegated && (proof || !['activity', 'delegate'].includes(action))) throw denied();
+      if (delegated && (proof || !['activity', 'agenda', 'delegate'].includes(action)))
+        throw denied();
       if (action === 'logout') {
         const kind = z.enum(['personal', 'owner']).parse(req.body?.kind);
         if (kind === 'owner' ? !actor && !browser : !personal) return res.json({ ok: true });
         await logout(kind === 'owner' ? actor : personal, kind, browser);
         res.clearCookie(kind === 'owner' ? ownerCookie : personalCookie, options);
         if (kind === 'owner') res.clearCookie(browserCookie, options);
+        if (kind === 'personal') res.clearCookie(resumeCookie, options);
         return res.json({ ok: true });
       }
       if (action === 'reclaim') {
@@ -168,6 +182,8 @@ export function facilitatorRouter(crmGuard: RequestHandler) {
           if (ownerToken || browserToken) await logout(ownerToken, 'owner', browserToken);
           if (personalToken) await logout(personalToken, 'personal');
           for (const name of names) res.clearCookie(name, options);
+          if (cookie(req, prefix + 'resume_' + id))
+            res.clearCookie(prefix + 'resume_' + id, options);
         }
         return res.json({ ok: true });
       }
@@ -185,13 +201,46 @@ export function facilitatorRouter(crmGuard: RequestHandler) {
         case 'available':
           return res.json({ available: true });
         case 'login': {
+          const hadResume = !!cookie(req, resumeCookie);
           const token = await login(req.body, personal);
           res.cookie(personalCookie, token, { ...options, maxAge: 8 * 3600000 });
+          if (hadResume) res.clearCookie(resumeCookie, options);
+          return res.json({ ok: true });
+        }
+        case 'resume': {
+          if (actor || browser || proof) throw denied();
+          const command = resumeCommand.parse(req.body);
+          if (command.kind === 'link') {
+            const linked = await linkPersonalResume(personal);
+            res.cookie(resumeCookie, linked.resume, {
+              ...options,
+              expires: new Date(linked.expiresAt),
+            });
+            return res.json({ ok: true });
+          }
+          if (personal || cookie(req, resumeCookie)) throw denied();
+          const contexts = cookieContexts(req, prefix);
+          if (contexts.length > 6) throw denied();
+          const candidates = contexts
+            .filter((id) => id !== tab)
+            .flatMap((id) => {
+              const candidate = cookie(req, prefix + 'personal_' + id);
+              const resume = cookie(req, prefix + 'resume_' + id);
+              return candidate ? [{ tab: id, personal: candidate, resume }] : [];
+            });
+          if (command.kind === 'locate') return res.json(await locatePersonalResume(candidates));
+          const rotated = await rotatePersonalResume(candidates, command.context);
+          const expires = new Date(rotated.expiresAt);
+          res.clearCookie(prefix + 'personal_' + rotated.previousTab, options);
+          res.clearCookie(prefix + 'resume_' + rotated.previousTab, options);
+          res.cookie(personalCookie, rotated.personal, { ...options, expires });
+          res.cookie(resumeCookie, rotated.resume, { ...options, expires });
           return res.json({ ok: true });
         }
         case 'password':
           await changePassword(personal, req.body);
           res.clearCookie(personalCookie, options);
+          if (cookie(req, resumeCookie)) res.clearCookie(resumeCookie, options);
           return res.json({ ok: true });
         case 'begin': {
           const input = z
@@ -349,6 +398,23 @@ export function facilitatorRouter(crmGuard: RequestHandler) {
               };
             }),
           );
+        case 'workspace':
+          z.strictObject({}).parse(req.body);
+          return res.json(await workspaceProfile(personal, actor, proof));
+        case 'agenda': {
+          const { activity } = z
+            .strictObject({ activity: z.number().int().positive() })
+            .parse(req.body);
+          return res.json(
+            await withActivity(
+              delegated || proof ? actor : personal,
+              delegated ?? null,
+              activity,
+              (db, scope) => facilitatorAgenda(db, scope.effective, scope.activity),
+              proof,
+            ),
+          );
+        }
         case 'activity': {
           const activity = z.number().int().positive().parse(req.body?.activity);
           return res.json(

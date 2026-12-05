@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disposableDatabase } from '../server/disposable-database';
+import { commercialDate } from '../shared/education';
+import { hashPassword } from '../server/auth';
 import { execute, pool, query } from '../server/db';
 import { migrate } from '../server/migrate';
 import request from 'supertest';
@@ -36,12 +38,15 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('facilitator isolated MySQL
     await execute('DROP TABLE facilitator_sessions');
     await migrate('026.sql');
     await migrate('026.sql');
+    await migrate('027.sql');
+    await migrate('027.sql');
   });
   afterAll(async () => {
     await pool.end();
   });
   it('registers the additive migration once and preserves closed admissions', async () => {
     expect(await query("SELECT name FROM schema_migrations WHERE name='026.sql'")).toHaveLength(1);
+    expect(await query("SELECT name FROM schema_migrations WHERE name='027.sql'")).toHaveLength(1);
     expect(await query('SELECT enabled,admissions_open FROM portal_access_state')).toEqual([
       { enabled: 0, admissions_open: 0 },
     ]);
@@ -371,11 +376,89 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('facilitator isolated MySQL
       await authority('admin')
         .send({ ...reset, operation: cancelled.operation })
         .expect(409);
+      await authority('admin')
+        .send({
+          kind: 'assign',
+          user: profile,
+          activity: 2,
+          enabled: true,
+          operation: randomUUID(),
+        })
+        .expect(200);
       const signedIn = await post('login')
         .send({ email: 'two@example.org', password: reset.password })
         .expect(200);
       const personal = signedIn.headers['set-cookie'][0].split(';')[0];
       await post('me').set('Cookie', personal).send({}).expect(200);
+      const workspace = await post('workspace').set('Cookie', personal).send({}).expect(200);
+      expect(workspace.body).toMatchObject({
+        user: profile,
+        canDelegate: false,
+        activities: [{ id: 2 }],
+      });
+      const [year, month] = commercialDate(Date.now()).slice(0, 7).split('-').map(Number);
+      const period = (await execute('INSERT INTO periods(year,month) VALUES (?,?)', [year, month]))
+        .insertId;
+      const offering = (
+        await execute(
+          "INSERT INTO period_activities(period_id,activity_id,name,mode) VALUES (?,2,'Agenda QA','group')",
+          [period],
+        )
+      ).insertId;
+      const schedule = async (instructor: number, day: number) => {
+        const { insertId } = await execute(
+          "INSERT INTO activity_schedules(offering_id,day,start,end) VALUES (?,?,'10:00','11:00')",
+          [offering, day],
+        );
+        await execute(
+          'INSERT INTO schedule_instructors(schedule_id,instructor_id,display_name) VALUES (?,?,?)',
+          [insertId, instructor, 'QA'],
+        );
+        return insertId;
+      };
+      const owned = await schedule(2, 1);
+      await schedule(1, 2);
+      const person = (
+        await execute(`INSERT INTO people(nombre,apellido,telefono,phone_normalized,direccion,observaciones,
+        emergency_name,emergency_relationship,emergency_phone,emergency_notes)
+        VALUES ('Persona','QA','+5493515550101','5493515550101','','No exponer','','','','')`)
+      ).insertId;
+      await execute('INSERT INTO period_memberships(person_id,period_id) VALUES (?,?)', [
+        person,
+        period,
+      ]);
+      const enrolled = (
+        await execute('INSERT INTO enrollments(person_id,period_id,activity_id) VALUES (?,?,2)', [
+          person,
+          period,
+        ])
+      ).insertId;
+      await execute(
+        "INSERT INTO enrollment_slots(enrollment_id,schedule_id,day,start,end) VALUES (?,?,1,'10:00','11:00')",
+        [enrolled, owned],
+      );
+      const agenda = await post('agenda').set('Cookie', personal).send({ activity: 2 }).expect(200);
+      expect(agenda.headers['cache-control']).toBe('no-store');
+      expect(agenda.body).toEqual({
+        year,
+        month,
+        groups: [
+          {
+            id: owned,
+            day: 1,
+            start: '10:00',
+            end: '11:00',
+            participants: [{ id: person, name: 'Persona QA', phone: '+5493515550101' }],
+          },
+        ],
+      });
+      await post('agenda').set('Cookie', personal).send({ activity: 1 }).expect(403);
+      await post('agenda').set('Cookie', personal).send({ activity: 2, period }).expect(422);
+      await post('agenda')
+        .set('Cookie', personal)
+        .set('X-Oberon-Tab', randomUUID())
+        .send({ activity: 2 })
+        .expect(403);
       await post('me')
         .set('Cookie', personal)
         .set('X-Oberon-Tab', randomUUID())
@@ -383,6 +466,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('facilitator isolated MySQL
         .expect(403);
       await post('logout').set('Cookie', personal).send({ kind: 'personal' }).expect(200);
       await post('me').set('Cookie', personal).send({}).expect(403);
+      await post('agenda').set('Cookie', personal).send({ activity: 2 }).expect(403);
       const abandoned = randomUUID();
       const abandonedToken = await atomic((db) =>
         issue(db, profile, 'personal', revision.credential_revision, ''),
@@ -462,6 +546,142 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('facilitator isolated MySQL
       vi.unstubAllEnvs();
     }
   });
+  it('rotates personal re-entry once, keeps its expiry and fails closed after loss or revocation', async () => {
+    const origin = 'http://localhost:5173';
+    vi.stubEnv('FACILITATOR_ENABLED', 'true');
+    vi.stubEnv('APP_URL', origin);
+    vi.stubEnv('FACILITATOR_ORIGIN', origin);
+    vi.stubEnv('FACILITATOR_RP_ID', 'localhost');
+    try {
+      const user = randomUUID();
+      const email = 'resume@example.test';
+      const password = randomUUID();
+      await execute(
+        "INSERT INTO identity_users(id,display_name,status) VALUES (?,'Re-entry QA','enabled')",
+        [user],
+      );
+      await execute("INSERT INTO identity_user_roles VALUES (?,'facilitator')", [user]);
+      const instructor = (await execute("INSERT INTO instructors(name) VALUES ('Re-entry QA')"))
+        .insertId;
+      await execute(
+        'INSERT INTO facilitator_profiles(user_id,instructor_id,email,password_hash) VALUES (?,?,?,?)',
+        [user, instructor, email, await hashPassword(password)],
+      );
+      const app = express();
+      app.use((req, res, next) => {
+        if (req.get('X-QA-Lose-Response') === '1')
+          res.json = () => {
+            res.destroy();
+            return res;
+          };
+        next();
+      });
+      app.use(createApp({}, {}, {}, false, false));
+      const post = (tab: string, action: string, cookies = '') =>
+        request(app)
+          .post('/api/facilitators/' + action)
+          .set('Origin', origin)
+          .set('X-Oberon-Request', '1')
+          .set('X-Oberon-Tab', tab)
+          .set('Cookie', cookies);
+      const freshSession = async () => {
+        const tab = randomUUID();
+        const signedIn = await post(tab, 'login').send({ email, password }).expect(200);
+        const [personal] = signedIn.headers['set-cookie'] as unknown as string[];
+        const token = personal.split(';')[0];
+        const linked = await post(tab, 'resume', token).send({ kind: 'link' }).expect(200);
+        const [cookie] = linked.headers['set-cookie'] as unknown as string[];
+        expect(cookie).toMatch(/; HttpOnly; SameSite=Strict$/);
+        await post(tab, 'resume', token).send({ kind: 'link' }).expect(403);
+        return {
+          tab,
+          token,
+          cookies: token + '; ' + cookie.split(';')[0],
+          context: digest(tab).toString('hex'),
+        };
+      };
+      const first = await freshSession();
+      const second = await freshSession();
+      const targets = [randomUUID(), randomUUID()];
+      await post(targets[0], 'resume', first.cookies + '; ' + second.cookies)
+        .send({ kind: 'locate' })
+        .expect(200, { context: null });
+      await post(second.tab, 'logout', second.cookies).send({ kind: 'personal' }).expect(200);
+      await post(targets[0], 'resume', first.token)
+        .send({ kind: 'locate' })
+        .expect(200, { context: null });
+      await post(targets[0], 'resume', first.cookies)
+        .send({ kind: 'locate' })
+        .expect(200, { context: first.context });
+      await post(first.tab, 'resume', first.cookies)
+        .send({ kind: 'rotate', context: first.context })
+        .expect(403);
+      const readSession = () =>
+        query<{ id: string; expires_at: number }>(
+          'SELECT id,expires_at FROM facilitator_sessions WHERE user_id=? AND revoked_at IS NULL',
+          [user],
+        );
+      const before = await readSession();
+      const attempts = await Promise.all(
+        targets.map((tab) =>
+          post(tab, 'resume', first.cookies).send({ kind: 'rotate', context: first.context }),
+        ),
+      );
+      expect(attempts.map((response) => response.status).sort()).toEqual([200, 403]);
+      const winningIndex = attempts.findIndex((response) => response.status === 200);
+      const winner = targets[winningIndex];
+      const rotated = (attempts[winningIndex].headers['set-cookie'] as unknown as string[]).filter(
+        (value) =>
+          value.startsWith('oberon_facilitator_personal_' + winner + '=') ||
+          value.startsWith('oberon_facilitator_resume_' + winner + '='),
+      );
+      expect(rotated).toHaveLength(2);
+      const restored = rotated.map((value) => value.split(';')[0]).join('; ');
+      expect(await readSession()).toEqual(before);
+      await post(winner, 'workspace', restored).send({}).expect(200);
+      await post(first.tab, 'workspace', first.cookies).send({}).expect(403);
+      await post(randomUUID(), 'resume', first.cookies)
+        .send({ kind: 'rotate', context: first.context })
+        .expect(403);
+      await execute('UPDATE facilitator_sessions SET revoked_at=0 WHERE id=?', [before[0].id]);
+      await post(randomUUID(), 'resume', restored)
+        .send({ kind: 'locate' })
+        .expect(200, { context: null });
+
+      const lost = await freshSession();
+      const newTab = randomUUID();
+      await expect(
+        post(newTab, 'resume', lost.cookies)
+          .set('X-QA-Lose-Response', '1')
+          .send({ kind: 'rotate', context: lost.context }),
+      ).rejects.toThrow();
+      await post(newTab, 'resume', lost.cookies)
+        .send({ kind: 'rotate', context: lost.context })
+        .expect(403);
+      await post(lost.tab, 'workspace', lost.cookies).send({}).expect(403);
+      const verified = await freshSession();
+      await post(verified.tab, 'workspace', verified.cookies).send({}).expect(200);
+      await execute('UPDATE facilitator_profiles SET suspended=1 WHERE user_id=?', [user]);
+      await post(randomUUID(), 'resume', verified.cookies)
+        .send({ kind: 'rotate', context: verified.context })
+        .expect(403);
+      await execute('UPDATE facilitator_profiles SET suspended=0 WHERE user_id=?', [user]);
+      await post(verified.tab, 'password', verified.cookies)
+        .send({ current: password, password: randomUUID(), operation: randomUUID() })
+        .expect(200);
+      await post(randomUUID(), 'resume', verified.cookies)
+        .send({ kind: 'rotate', context: verified.context })
+        .expect(403);
+      expect(
+        await query(
+          "SELECT event FROM facilitator_events WHERE actor_id=? AND event='personal.resume'",
+          [user],
+        ),
+      ).toHaveLength(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 30000);
   it('keeps historical catalog references while closing archived or inactive access', async () => {
     const [{ admin_one: admin }] = await query<{ admin_one: string }>(
       'SELECT admin_one FROM identity_institution',
