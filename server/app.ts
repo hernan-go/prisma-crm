@@ -78,14 +78,14 @@ export function createApp(
     app.get('/app/' + file, (_req, res) => {
       res.set('Cache-Control', 'no-store');
       if (file === 'sw.js') res.set('Service-Worker-Allowed', '/app/');
-      res.sendFile(resolve('public/app', file));
+      res.sendFile(file, { root: resolve('public/app') });
     });
   }
   app.get('/app/facilitadores', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!(await facilitatorOpen())) return res.sendStatus(503);
     if (req.path !== '/app/facilitadores') return res.redirect(307, '/app/facilitadores');
-    return res.sendFile(resolve('dist/client/portal.html'));
+    return res.sendFile('portal.html', { root: resolve('dist/client') });
   });
   app.use('/api/portal', portal.api);
   app.use('/app', portal.app);

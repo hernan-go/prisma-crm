@@ -18,7 +18,7 @@
 
 ## Estado de revisión
 
-Portal, admisiones y piloto Google conservan su cierre operativo. Las migraciones 026 y 027 están fuera del inventario productivo aplicado. Último despliegue acreditado A3. La compatibilidad y rollback en SG-2027, y la fotografía de perfil, siguen pendientes.
+Portal, admisiones y piloto Google conservan su cierre operativo. El propietario acreditó la aplicación y el registro de 026 y 027, el despliegue de `153f060dcafa9601e6544761f54a3f3bf5556ab1` en SG-2027 con salida 0 y el CRM operativo. CI integrada #144 aprobada 12/12. La compatibilidad y rollback en SG-2027, y la fotografía de perfil, siguen pendientes.
 
 ## Validación local
 
@@ -53,3 +53,9 @@ Se comparó el HTML V2 original renderizado en Chrome con R1 y R2. Se recuperaro
 Pasaron typecheck, lint, build, diff-check y los escenarios focalizados del cliente con respuestas sintéticas. La galería local en `tmp/pwa6b2-r2-visual/index.html` compara escritorio, móvil y tablet, temas, zoom real al 200 % con scroll, navegación, foco, turnos, agenda vacía y nombres extensos. El contraste mínimo calculado de los textos muestreados fue 4,87 a 1. La franja delegada se reprodujo con marcado estático para verificar su permanencia al desplazar la página. No se ejercitaron operaciones delegadas ni dispositivos físicos.
 
 La regresión automatizada de F1 se ejecuta después del build con `node scripts/qa-facilitator-resume.mjs`, Chrome y Playwright local (opcionalmente mediante `QA_PLAYWRIGHT`). Reutiliza los escenarios R1 con respuestas HTTP interceptadas, sessionStorage y Web Locks reales. Verifica la decisión del cliente, sin DB ni pruebas de atomicidad del servidor. R2 conserva la autenticación, los permisos, la migración y la coordinación de actualizaciones de R1.
+
+## PWA-6B.3-F1 — Recursos bajo .nodeapp
+
+SG-2027 respondió 500 para el manifiesto y el worker de facilitadores. La entrada HTML devolvió el 503 esperado con el portal cerrado. El propietario confirmó el SHA desplegado y la presencia de ambos archivos. La regresión local reprodujo los 500 con Express 5 bajo un ancestro `.nodeapp`: `sendFile()` trata el segmento oculto de la ruta absoluta como inaccesible y el manejador de errores de la aplicación convierte ese rechazo en 500.
+
+La corrección usa nombres fijos relativos y la opción `root` para los tres recursos. Conserva el control institucional de la entrada, el ámbito del worker y el bloqueo de rutas privadas. La corrección local queda pendiente de revisión independiente. Portal, admisiones y piloto Google continúan cerrados.

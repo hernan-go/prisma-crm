@@ -1,8 +1,8 @@
 # OBERON-SYSTEM — Migraciones productivas
 
-La 026 de PWA-6A se probó exclusivamente en laboratorios descartables. Queda fuera del inventario aplicado en producción. [Informe local](iterations/2026-12-pwa-6a-facilitator-auth.md)
+La 026 de PWA-6A se probó exclusivamente en laboratorios descartables. El propietario acreditó su aplicación y registro en SG-2027 antes del despliegue de PWA-6B.2. [Informe local](iterations/2026-12-pwa-6a-facilitator-auth.md)
 
-La 027 de PWA-6B.2 agrega un digest nullable a `facilitator_sessions` y un CHECK que lo limita a sesiones personales. Depende de 026 registrada. El esquema ampliado admite el backend anterior. Antes de desplegar código de reanudación, verificar columna `BINARY(32)` nullable, restricción y registro único. Las 026/027 siguen pendientes en producción y requieren autorización y ejecución productiva. Compatibilidad y rollback en SG-2027 sin acreditar. [Informe](iterations/2026-12-pwa-6b2-facilitator-ux.md)
+La 027 de PWA-6B.2 agrega un digest nullable a `facilitator_sessions` y un CHECK que lo limita a sesiones personales. Depende de 026 registrada. El esquema ampliado admite el backend anterior. Antes de desplegar código de reanudación, verificar columna `BINARY(32)` nullable, restricción y registro único. El propietario acreditó la aplicación y el registro de 026 y luego 027. No repetir el DDL ni el registro. Compatibilidad y rollback en SG-2027 sin acreditar. [Informe](iterations/2026-12-pwa-6b2-facilitator-ux.md)
 
 Fuente operativa para preparar y ejecutar migraciones productivas. Toda ejecución requiere autorización específica. El DDL aplicado es inmutable.
 
