@@ -1,6 +1,8 @@
 # OBERON-SYSTEM — Estado actual
 
-PWA-6A-R2 recibió dictamen independiente **APTO para commit, publicación e integración condicionada a CI**. CI candidata e integrada, autodeploy pausado y pruebas físicas/humanas aún pendientes. No habilitar ni desplegar. Pendientes aceptados: WebAuthn físico y validación CLI humana antes de enrolamiento real; compatibilidad de Web Locks y aceptación visual durante PWA-6B; continuidad al reabrir la PWA a evaluar en PWA-6B; política de retención antes de operación sostenida. Baseline candidato `7d8e7535a7fb3c4c3586113bc66480889080db0a`. [Cierre R2](iterations/2026-12-pwa-6a-facilitator-auth.md)
+PWA-6A integrada por PR #17 en `bdd1a4140139bc0781da0f7248c134bf0290a0d6`. Ambos eventos fueron `push` del mismo SHA y aprobaron 12/12 jobs. La [candidata #138](https://github.com/hernan-go/prisma-crm/actions/runs/47405308674) corresponde a `codex/pwa-6a-facilitator-auth` y la [integrada #140](https://github.com/hernan-go/prisma-crm/actions/runs/47410872249) a `main`. PWA-6B.1-R1 está implementada, probada y aprobada mediante revisión GPT. F1 quedó corregido. Candidata pendiente de CI y de integración. Portal/admisiones y despliegue siguen deshabilitados.
+
+Último despliegue acreditado A3. La migración 026 sigue sin aplicación productiva. El portal, las admisiones y el piloto Google siguen cerrados. Pendientes: WebAuthn físico y validación CLI humana antes de enrolamiento real; compatibilidad de Web Locks en dispositivos objetivo, aceptación visual V2 y continuidad al reabrir en PWA-6B.2; validar editores, comunicaciones y reproducción futuros; política de retención antes de operación sostenida.
 
 ## Antecedente PWA-6.0 — estado al aprobar el contrato (04/12/2026)
 

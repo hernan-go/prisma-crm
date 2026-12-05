@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { afterAll, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../server/app.js';
@@ -77,7 +79,39 @@ it('rejects even malformed bodies before the administrative parser and ignores c
   expect(response.headers['set-cookie']).toBeUndefined();
 });
 
-it.each(['/app', '/app/', '/app/auth/return'])(
+it('canonicalizes only the portal entry and keeps the query local', async () => {
+  const result = await request(app).get('/app?from=home');
+  expect(result.status).toBe(307);
+  expect(result.headers.location).toBe('/app/?from=home');
+  expect((await request(app).post('/app')).status).toBe(503);
+});
+
+it('publishes only the portal installation resources when closed', async () => {
+  const manifest = await request(app).get('/app/manifest.webmanifest');
+  expect(manifest.type).toBe('application/manifest+json');
+  expect(JSON.parse(manifest.text ?? Buffer.from(manifest.body).toString())).toMatchObject({
+    id: '/app/',
+    start_url: '/app/',
+    scope: '/app/',
+    display: 'standalone',
+  });
+  const worker = await request(app).get('/app/sw.js');
+  expect(worker.type).toMatch(/javascript/);
+  for (const size of [192, 512]) {
+    const path = '/branding/icon-' + size + '.png';
+    const hash = createHash('sha256')
+      .update(await readFile('public' + path))
+      .digest('hex');
+    expect(manifest.text).toContain(path + '?v=' + hash);
+    expect(worker.text).toContain(hash);
+  }
+  expect(worker.headers['cache-control']).toContain('no-store');
+  expect(worker.headers['service-worker-allowed']).toBe('/app/');
+  expect((await request(app).get('/app/facilitadores')).status).toBe(503);
+  expect((await request(app).get('/%61pp/missing')).status).toBe(404);
+});
+
+it.each(['/app/', '/app/auth/return'])(
   'reserves %s without the administrative SPA',
   async (path) => {
     const response = await request(app).get(path);

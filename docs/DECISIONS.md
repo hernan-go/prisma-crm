@@ -4,13 +4,13 @@ PWA-6A conserva Google individual para participantes. La administración de Acce
 
 ## PWA-6.0 — contrato de facilitadores (04/12/2026)
 
-El propietario aprobó el [contrato funcional de PWA-6](iterations/2026-12-pwa-6-facilitators.md). El [registro de continuidad](iterations/2026-12-pwa-6-facilitators.md#continuidad-y-decisiones-reemplazadas) identifica las cláusulas históricas reemplazadas, incluido el cambio obligatorio de contraseña de PWA-011. QG-036 sigue vigente. El diseño técnico de PWA-6A queda propuesto y el portal permanece deshabilitado.
+El propietario aprobó el [contrato funcional de PWA-6](iterations/2026-12-pwa-6-facilitators.md). El [registro de continuidad](iterations/2026-12-pwa-6-facilitators.md#continuidad-y-decisiones-reemplazadas) identifica las cláusulas históricas reemplazadas, incluido el cambio obligatorio de contraseña de PWA-011. QG-036 sigue vigente. PWA-6A está integrada y el portal permanece deshabilitado.
 
 ## QG-036 — CRM y portal PWA (03/12/2026)
 
-El propietario aprobó la alternativa B. El CRM administrativo conserva su identidad de instalación y su alcance en `/`. Facilitadores y participantes tendrán un único portal PWA en `/app/`. El servidor autorizará las interfaces y funciones disponibles. El CRM y el portal compartirán backend, dominio y base de datos. Las actualizaciones se aplicarán sin reinstalación habitual.
+El propietario aprobó la alternativa B. El CRM administrativo conserva su identidad de instalación y su alcance en `/`. Facilitadores y participantes tendrán un único portal PWA en `/app/`. El servidor autorizará las interfaces y funciones disponibles. El CRM y el portal compartirán backend, dominio y base de datos. Las actualizaciones se aplicarán sin reinstalación habitual. [6B.1-R1](iterations/2026-12-pwa-6b1-portal-infrastructure.md#r1--exclusi%C3%B3n-mutua-durante-actualizaciones-05122026) implementada, probada y aprobada por revisión GPT. F1 corregido. La candidata todavía espera CI. No habilita portal ni piloto.
 
-**Aprobada, pendiente de implementación.** Antes de habilitar el portal se validarán la instalación, la convivencia y actualización de los service workers, el cierre de sesión, la compatibilidad entre versiones y la reversión (rollback). [Informe A4](iterations/2026-12-a4-pwa-readiness.md)
+**Aprobada, con infraestructura local en [6B.1](iterations/2026-12-pwa-6b1-portal-infrastructure.md).** Antes de habilitar el portal se validarán la instalación, la convivencia y actualización de los service workers, el cierre de sesión, la compatibilidad entre versiones y la reversión (rollback). [Informe A4](iterations/2026-12-a4-pwa-readiness.md)
 
 ## Vigencia operativa al 01/12/2026
 
@@ -23,7 +23,7 @@ El propietario aprobó la alternativa B. El CRM administrativo conserva su ident
 
 El propietario aprueba centralizar en [WORKFLOW](WORKFLOW.md#11-cierre-operativo-y-recuperaci%C3%B3n) el cierre de iteración, conservación de evidencia, limpieza de residuos y worktrees, recuperación y retención de builds vigentes/anteriores según compatibilidad. Antes de retirar originales, preservar la evidencia necesaria; no usar `--force` salvo excepción expresa, delimitada y acreditada. Mantener backups recuperables, verificación de restauración y custodia independiente de los medios, sin registrar secretos.
 
-Al integrar migraciones, coordinar numeración, reconciliar el inventario real y exigir preflight/CI que detecten huecos y cambios de DDL histórico. Mantener checklist de nombres de variables y estado de configuración, sin valores. Agrupar operaciones seguras en bloques homogéneos pequeños; si el sandbox las impide, ofrecer pasos manuales acotados. Evitar controles redundantes y no bloquear funcionalidad por mantenimiento no crítico. Despliegue manual desde GitHub `main` tras CI del SHA integrado y reconfirmación de autodeploy pausado. No se implementan controles ejecutables en esta decisión documental.
+Al integrar migraciones, coordinar numeración, reconciliar el inventario real y exigir preflight/CI que detecten huecos y cambios de DDL histórico. Mantener checklist de nombres de variables y estado de configuración, sin valores. Agrupar operaciones seguras en bloques homogéneos pequeños; si el sandbox las impide, ofrecer pasos manuales acotados. Evitar controles redundantes y no bloquear funcionalidad por mantenimiento no crítico. Despliegue manual desde GitHub `main` tras CI del SHA integrado con autodeploy permanentemente deshabilitado según WORKFLOW §10. No se implementan controles ejecutables en esta decisión documental.
 
 ## OBERON-CODEX-01 — decisiones aprobadas
 

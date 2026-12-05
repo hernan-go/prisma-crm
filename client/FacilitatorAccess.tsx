@@ -9,6 +9,8 @@ import {
   type MutationScope,
   type Pending,
 } from './facilitator-intents';
+import { protectTransition, TransitionBusy } from './portal/updates';
+
 import './facilitator-access.css';
 
 type Item = { id: number; name: string };
@@ -34,6 +36,7 @@ async function request<T>(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'X-Oberon-Request': '1',
+    'X-Oberon-Contract': '1',
     'X-Oberon-Tab': await claimTab(administration),
   };
   if (administration) headers['X-Oberon-Context'] = 'crm';
@@ -104,20 +107,55 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   const [personal, setPersonal] = useState<PersonalAccess>();
   const [ownerId, setOwnerId] = useState('');
   const activities = personal?.activities;
-  const [delegated, setDelegated] = useState<WindowInfo>();
+  const [delegated, renderDelegated] = useState<WindowInfo>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now);
+  // Transfer the already acquired write lease without a gap when work leaves
+  // a delegation or an uncertain outcome. React rendering is not the barrier.
+  const retained = useRef<(() => void) | undefined>(undefined);
+  const delegatedRef = useRef<WindowInfo | undefined>(undefined);
+  const uncertain = useRef(false);
+  function releaseIfSafe() {
+    if (delegatedRef.current || uncertain.current) return;
+    retained.current?.();
+    retained.current = undefined;
+  }
+  function setDelegated(value: WindowInfo | undefined) {
+    delegatedRef.current = value;
+    renderDelegated(value);
+    releaseIfSafe();
+  }
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      retained.current?.();
+      retained.current = undefined;
+    };
+  }, []);
   useEffect(() => {
     let active = true;
-    let init = ready.get(administration);
-    if (!init) {
-      init = send('logout', { kind: 'owner' });
-      ready.set(administration, init);
-    }
-    void init
-      .then(() => send('available', {}))
-      .then(async () => {
+    async function initialize() {
+      const release = administration ? undefined : await protectTransition('write', true);
+      try {
+        if (!active) return;
+        let init = ready.get(administration);
+        if (!init) {
+          init = send('logout', { kind: 'owner' });
+          ready.set(administration, init);
+        }
+        try {
+          await init;
+        } catch (error) {
+          if (active && release && (!(error instanceof RequestFailure) || error.status >= 500)) {
+            uncertain.current = true;
+            retained.current = release;
+          }
+          throw error;
+        }
+        await send('available', {});
         if (!active) return;
         if (!administration) {
           const result = await send<PersonalAccess>('me', {}).catch(() => undefined);
@@ -125,11 +163,14 @@ export function FacilitatorAccess({ administration = false }: { administration?:
           if (result) setPersonal(result);
         }
         setAvailable(true);
-      })
-      .catch(() => {
-        ready.delete(administration);
-        if (active) setAvailable(false);
-      });
+      } finally {
+        if (retained.current !== release) release?.();
+      }
+    }
+    void initialize().catch(() => {
+      ready.delete(administration);
+      if (active) setAvailable(false);
+    });
     return () => {
       active = false;
     };
@@ -159,8 +200,9 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     let active = true;
     const check = () => {
       if (Date.now() >= delegated.expiresAt) return;
-      void send('activity', { activity: delegated.activity }, '', delegated.id).catch(() => {
+      void send('activity', { activity: delegated.activity }, '', delegated.id).catch((error) => {
         if (active) {
+          if (!(error instanceof RequestFailure) || error.status >= 500) uncertain.current = true;
           setDelegated(undefined);
           setDirectory(undefined);
           setProof('');
@@ -210,11 +252,33 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     busyRef.current = true;
     setBusy(true);
     setMessage('');
+    let release: (() => void) | undefined;
     try {
+      if (!administration) release = await protectTransition('write');
+      if (!mounted.current) return;
       setMessage(await work());
-    } catch {
+      uncertain.current = false;
+    } catch (error) {
+      if (error instanceof TransitionBusy) {
+        setMessage(error.message);
+        return;
+      }
+      if (error instanceof RequestFailure && error.status === 412) {
+        setMessage('Versión incompatible. Guardá tus cambios y volvé a abrir el portal.');
+        return;
+      }
+      if (!(error instanceof RequestFailure) || error.status >= 500) uncertain.current = true;
       setMessage('Operación sin confirmar. Revisá tu acceso y el resultado antes de reintentar.');
     } finally {
+      if (
+        mounted.current &&
+        release &&
+        (delegatedRef.current || uncertain.current) &&
+        !retained.current
+      ) {
+        retained.current = release;
+      } else release?.();
+      releaseIfSafe();
       busyRef.current = false;
       setBusy(false);
     }
@@ -222,9 +286,12 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   function form(work: (data: FormData) => Promise<string>) {
     return (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      const data = new FormData(event.currentTarget);
-      event.currentTarget.reset();
-      void run(() => work(data));
+      const target = event.currentTarget;
+      const data = new FormData(target);
+      void run(() => {
+        target.reset();
+        return work(data);
+      });
     };
   }
   async function refresh(authority: string) {
@@ -303,7 +370,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
       if (
         !enrollment?.previous &&
         error instanceof RequestFailure &&
-        [401, 403, 422, 429].includes(error.status)
+        [401, 403, 412, 422, 429].includes(error.status)
       ) {
         await clearPending(intent);
       } else if (scope === 'personal') setPersonal(undefined);
@@ -340,7 +407,11 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   }
   const profile = directory?.profiles.find((p) => p.user_id === selected);
   if (!available)
-    return administration ? null : <p role="status">Acceso de facilitadores no disponible.</p>;
+    return administration ? null : (
+      <p role="status">
+        Acceso de facilitadores no disponible. Volvé a abrir el portal para comprobar tu sesión.
+      </p>
+    );
   return (
     <section className="facilitator-access" aria-label="Acceso de facilitadores">
       <h2>Facilitadores</h2>

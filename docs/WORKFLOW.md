@@ -374,7 +374,7 @@ Registrar por separado los estados propuesto, aprobado, implementado, probado, i
 
 ## 13. SiteGround / inodos
 
-SiteGround SG-2027 está vinculado a GitHub `main`; el despliegue sigue siendo manual tras CI aprobada del SHA integrado. Reconfirmar el autodeploy pausado antes de cada integración. Para controlar inodos, revisar builds en los registros de Node.js y aplicar la política de retención y compatibilidad de la sección 11.
+SiteGround SG-2027 está vinculado a GitHub `main`; el despliegue sigue siendo manual tras CI aprobada del SHA integrado. AEOS 1.1.0 establece el autodeploy permanentemente deshabilitado sin reconfirmación rutinaria. La política por sí sola no acredita la configuración del proveedor. Ante evidencia contradictoria, detener la operación afectada e informar. Para el portal aplicar también la [transición y recuperación de 6B.1](iterations/2026-12-pwa-6b1-portal-infrastructure.md). Para controlar inodos, revisar builds en los registros de Node.js y aplicar la política de retención y compatibilidad de la sección 11.
 
 ## 14. Publicaciones coordinadas CRM ↔ MCP ↔ ChatGPT (lección 10.2)
 

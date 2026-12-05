@@ -3,6 +3,13 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate') {
+    let path;
+    try {
+      path = decodeURIComponent(new self.URL(event.request.url).pathname);
+    } catch {
+      return;
+    }
+    if (/^\/app(?:\/|$)/i.test(path)) return;
     event.respondWith(
       fetch(event.request).catch(
         () =>

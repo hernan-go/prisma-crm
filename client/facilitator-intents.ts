@@ -4,6 +4,14 @@ export type MutationScope = 'admin' | 'personal' | 'delegation' | 'key';
 export type Pending = { actor: string; operation: string; scope: MutationScope };
 const prefix = 'oberon:facilitator:operation:';
 
+export function hasUnresolvedIntent() {
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key?.startsWith(prefix) && uuid.test(localStorage.getItem(key) ?? '')) return true;
+  }
+  return false;
+}
+
 function pendingKey(scope: MutationScope, actor: string) {
   if (!uuid.test(actor)) throw Error('Falta verificar la identidad.');
   return prefix + scope + ':' + actor.toLowerCase();

@@ -69,6 +69,15 @@ beforeEach(() => {
   failedLogout = false;
   delayedSession = undefined;
   session = { authenticated: false, csrf: 'start' };
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: async (
+        _name: string,
+        _options: LockOptions,
+        grant: (lock: object) => Promise<void>,
+      ) => grant({}),
+    },
+  });
   vi.stubGlobal('window', {
     setTimeout,
     clearTimeout,

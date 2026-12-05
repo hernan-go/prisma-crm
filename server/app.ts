@@ -43,24 +43,49 @@ export function createApp(
     }),
   );
   // Terminal portal boundary, before administrative parsing, CORS and auth.
+  async function facilitatorOpen() {
+    if (!configuredRP()) return false;
+    try {
+      await atomic(async () => undefined);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   const portal = createPortalHttp(
     portalOptions === false ? undefined : (portalOptions ?? portalEnvironment()),
     portalOptions === undefined ? portalRecoveryEnvironment() : undefined,
+    undefined,
+    configuredRP()
+      ? async (_req, res) => {
+          if (!(await facilitatorOpen())) return res.sendStatus(503);
+          return res.redirect(307, '/app/facilitadores');
+        }
+      : undefined,
   );
   const auth = authentication({
     ...authOptions,
     identityEnabled: authOptions.identityEnabled ?? binding?.loginEnabled ?? false,
   });
   app.use('/api/facilitators', facilitatorRouter(auth.guard));
-  app.get('/app/facilitadores', async (_req, res) => {
+  app.get('/app', (req, res, next) => {
+    if (req.path === '/app/') return next();
+    res
+      .set('Cache-Control', 'no-store')
+      .redirect(307, '/app/' + req.originalUrl.slice(req.path.length));
+  });
+  for (const file of ['manifest.webmanifest', 'sw.js']) {
+    app.get('/app/' + file, (_req, res) => {
+      res.set('Cache-Control', 'no-store');
+      if (file === 'sw.js') res.set('Service-Worker-Allowed', '/app/');
+      res.sendFile(resolve('public/app', file));
+    });
+  }
+  app.get('/app/facilitadores', async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    if (!configuredRP()) return res.sendStatus(503);
-    try {
-      await atomic(async () => undefined);
-      return res.sendFile(resolve('dist/client/portal.html'));
-    } catch {
-      return res.sendStatus(503);
-    }
+    if (!(await facilitatorOpen())) return res.sendStatus(503);
+    if (req.path !== '/app/facilitadores') return res.redirect(307, '/app/facilitadores');
+    return res.sendFile(resolve('dist/client/portal.html'));
   });
   app.use('/api/portal', portal.api);
   app.use('/app', portal.app);
@@ -108,6 +133,8 @@ export function createApp(
       return res.sendStatus(400);
     }
     if (
+      path === '/app' ||
+      path.startsWith('/app/') ||
       path === '/portal.html' ||
       path.startsWith('/portal.html/') ||
       path === '/tests/browser' ||
@@ -117,6 +144,7 @@ export function createApp(
     next();
   });
   app.use(express.static(clientRoot));
+  app.use('/assets', (_req, res) => res.sendStatus(404));
   app.get('/{*path}', (_req, res) => res.sendFile('index.html', { root: clientRoot }));
   app.use(
     (error: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

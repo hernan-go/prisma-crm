@@ -1,6 +1,6 @@
 # OBERON-SYSTEM
 
-PWA-6A agrega accesos de facilitadores y administración reforzada, deshabilitados por defecto. [Informe local](docs/iterations/2026-12-pwa-6a-facilitator-auth.md)
+PWA-6A agrega accesos de facilitadores y administración reforzada, deshabilitados por defecto. [Informe de 6A](docs/iterations/2026-12-pwa-6a-facilitator-auth.md)
 
 OBERON-SYSTEM es el nombre vigente del producto. PRISMA identifica a la institución y se conserva en registros históricos. El repositorio público mantiene su nombre histórico mientras queda pendiente el renombrado. [hernan-go/prisma-crm](https://github.com/hernan-go/prisma-crm)
 
@@ -16,7 +16,7 @@ Implementa personas con archivo lógico y contacto de emergencia; períodos vac�
 
 El acceso administrativo vigente usa una autoridad compartida temporal, aceptada por el propietario. El acceso compartido excluye el módulo educativo administrativo. Google OAuth administrativo queda diferido. El portal educativo sigue deshabilitado y la apertura de accesos externos tiene controles de seguridad propios. [Decisiones de acceso](docs/DECISIONS.md#vigencia-operativa-al-01122026)
 
-El [contrato de PWA-6 para facilitadores](docs/iterations/2026-12-pwa-6-facilitators.md) está aprobado y pendiente de implementación.
+El [contrato de PWA-6 para facilitadores](docs/iterations/2026-12-pwa-6-facilitators.md) está aprobado. 6A está integrada y [6B.1](docs/iterations/2026-12-pwa-6b1-portal-infrastructure.md) en revisión local. Para probar el portal ejecutá `npm run build` antes de iniciar el servidor. Vite delega la entrada y sus assets a Express. Volvé a compilar tras cambiar el cliente del portal.
 
 G1 y N2 están desplegadas en SG-2027. Sigue pendiente observar el primer cobro legítimo de G1 y la primera emisión legítima de N2, junto con numeración, histórico y exportación. [Estado operativo](docs/PROJECT_STATE.md) · [Prioridades](docs/ROADMAP.md)
 

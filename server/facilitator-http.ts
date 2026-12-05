@@ -79,6 +79,9 @@ export function facilitatorRouter(crmGuard: RequestHandler) {
   });
   router.use((req, res, next) => {
     if (!rp) return res.status(503).json({ message: 'Acceso no disponible.' });
+    // Unversioned 6A clients speak revision 1. Reject unknown contracts before side effects.
+    if ((req.get('x-oberon-contract') ?? '1') !== '1')
+      return res.status(412).json({ message: 'Actualizá el portal para continuar.' });
     if (
       req.method !== 'POST' ||
       req.get('origin') !== rp.origin ||

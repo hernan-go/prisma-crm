@@ -122,6 +122,7 @@ export function createPortalHttp(
   home: RequestHandler = (_req, res) => {
     res.sendFile(resolve('dist/client/portal.html'));
   },
+  alternateHome?: RequestHandler,
 ) {
   const router = Router();
   const app = Router();
@@ -417,13 +418,15 @@ export function createPortalHttp(
     next();
   });
   app.get('/', async (req, res, next) => {
-    if (!core) return portalUnavailable(req, res, next);
+    if (!core) return (alternateHome ?? portalUnavailable)(req, res, next);
     try {
       await options!.sessions.available();
-      return home(req, res, next);
     } catch (error) {
+      if (alternateHome && error instanceof AppError && error.status === 503)
+        return alternateHome(req, res, next);
       return safeError(error, res);
     }
+    return home(req, res, next);
   });
   app.get('/auth/recovery', (_req, res) => {
     const nonce = opaque();
