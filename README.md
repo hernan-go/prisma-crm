@@ -1,5 +1,7 @@
 # OBERON-SYSTEM
 
+PWA-6B.3 F2/F3 está integrada y desplegada en `c6c4c1a24fafd54188f99874e811e4afc640126b`. El CRM conserva `oberon.com.ar` y el portal común usa `app.oberon.com.ar`. El propietario acreditó coexistencia Android, passkey existente, agenda, navegación y WhatsApp. Pendientes físicos: reanudación personal, iOS y actualización natural del icono. [Estado PWA-6B](docs/iterations/2026-12-pwa-6b3-f2.md).
+
 PWA-6A agrega accesos de facilitadores y administración reforzada, deshabilitados por defecto. [Informe de 6A](docs/iterations/2026-12-pwa-6a-facilitator-auth.md)
 
 OBERON-SYSTEM es el nombre vigente del producto. PRISMA identifica a la institución y se conserva en registros históricos. El repositorio público mantiene su nombre histórico mientras queda pendiente el renombrado. [hernan-go/prisma-crm](https://github.com/hernan-go/prisma-crm)

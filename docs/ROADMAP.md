@@ -1,6 +1,6 @@
 # OBERON-SYSTEM — Roadmap
 
-6B abierta. Revisar F2 local y acreditar transición, reversión y coexistencia física antes de avanzar. El estado de 6B.2 debajo es histórico. [F2](iterations/2026-12-pwa-6b3-f2.md)
+PWA-6B.3 F2/F3 integrada y desplegada. Aceptación Android parcial acreditada. La aceptación excepcional del riesgo de drenaje aplica solo a esta transición de piloto sin usuarios externos. Pendientes de cierre: reanudación personal física, iOS, actualización natural del icono, reversión productiva y compatibilidad con assets históricos. Checkbox de UUID, mejora estética no bloqueante. Las secciones históricas de 6B.2 y la secuencia A4 no reflejan el estado vigente de 6B.3. [Evidencia y pendientes](iterations/2026-12-pwa-6b3-f2.md)
 
 ## PWA-6B.2
 

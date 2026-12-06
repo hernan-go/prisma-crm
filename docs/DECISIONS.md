@@ -1,6 +1,6 @@
 # OBERON-SYSTEM — Decisiones de producto y arquitectura
 
-QG-036 queda sustituida únicamente en el requisito de mismo origen. CRM conserva su instalación y el portal común pasa a app.oberon.com.ar. [F2](iterations/2026-12-pwa-6b3-f2.md)
+QG-036 queda sustituida únicamente en el requisito de mismo origen. CRM conserva su instalación en `oberon.com.ar` y el portal común usa `app.oberon.com.ar`. Se acepta el riesgo residual de no acreditar drenaje estricto debido al piloto sin usuarios externos. [Evidencia](iterations/2026-12-pwa-6b3-f2.md)
 
 PWA-6A conserva Google individual para participantes. La administración de Accesos PWA combina una sesión CRM vigente con WebAuthn individual vinculado. El portal verifica por separado la capacidad explícita del propietario para delegar. [Informe local](iterations/2026-12-pwa-6a-facilitator-auth.md)
 
