@@ -12,6 +12,7 @@ import type { PaymentAuthority } from './payment-authority.js';
 import {
   atomic,
   audit,
+  bearerDigest,
   crmBinding,
   denied,
   digest,
@@ -168,7 +169,7 @@ export function begin(
     if (kind === 'verify' && !credentials.length) throw denied();
     await execute(
       'UPDATE facilitator_challenges SET consumed_at=? WHERE binding=? AND consumed_at IS NULL',
-      [await time(db), digest(browser)],
+      [await time(db), bearerDigest(browser)],
       db,
     );
     const options =
@@ -193,7 +194,7 @@ export function begin(
         digest(options.challenge),
         user,
         kind,
-        digest(browser),
+        bearerDigest(browser),
         binding,
         authority.revision,
         (await time(db)) + 120000,
@@ -215,7 +216,7 @@ export async function finish(
   operation?: string,
 ) {
   const result = await atomic(async (db) => {
-    const row = await challenge(db, value, kind, digest(browser));
+    const row = await challenge(db, value, kind, bearerDigest(browser));
     const user = row.user_id;
     const expected = {
       expectedChallenge: value,
@@ -284,7 +285,7 @@ export async function finish(
     const proof = secret();
     await execute(
       'UPDATE facilitator_sessions SET browser_binding=?,authority_proof=?,crm_binding=? WHERE digest=?',
-      [digest(browser), digest(proof), binding, digest(token)],
+      [bearerDigest(browser), bearerDigest(proof), binding, bearerDigest(token)],
       db,
     );
     return { token, proof };

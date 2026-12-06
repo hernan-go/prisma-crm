@@ -7,6 +7,7 @@ import { AppError } from './errors.js';
 import { relyingParty } from './facilitator-policy.js';
 import {
   atomic,
+  facilitatorContext,
   audit,
   denied,
   digest,
@@ -39,8 +40,11 @@ export function configuredRP() {
     process.env.FACILITATOR_ORIGIN,
     process.env.FACILITATOR_RP_ID,
     production,
+    process.env.APP_URL,
   );
-  return rp && rp.origin === process.env.APP_URL ? rp : undefined;
+  return rp && (rp.origin === process.env.APP_URL || process.env.APP_URL === 'https://' + rp.rpID)
+    ? rp
+    : undefined;
 }
 function cookieContexts(req: Request, prefix: string) {
   return [
@@ -71,7 +75,7 @@ const resumeCommand = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('locate') }),
   z.strictObject({ kind: z.literal('rotate'), context: z.string().regex(/^[0-9a-f]{64}$/) }),
 ]);
-export function facilitatorRouter(crmGuard: RequestHandler) {
+export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) {
   const router = express.Router();
   const rp = configuredRP();
   const secure = rp?.origin.startsWith('https:') ?? true;
@@ -95,7 +99,8 @@ export function facilitatorRouter(crmGuard: RequestHandler) {
       return res.status(412).json({ message: 'Actualizá el portal para continuar.' });
     if (
       req.method !== 'POST' ||
-      req.get('origin') !== rp.origin ||
+      (crmOrigin && !res.locals.facilitator) ||
+      req.get('origin') !== (res.locals.facilitator?.origin ?? rp.origin) ||
       req.get('x-oberon-request') !== '1' ||
       !req.is('application/json') ||
       req.get('sec-fetch-site') === 'cross-site'
@@ -129,8 +134,11 @@ export function facilitatorRouter(crmGuard: RequestHandler) {
         return crmGuard(req, res, next);
       next();
     },
+    (_req, res, next) =>
+      res.locals.facilitator ? facilitatorContext.run(res.locals.facilitator, next) : next(),
     async (req, res) => {
       if (!rp) throw denied();
+      const ceremony = { ...rp, origin: facilitatorContext.getStore()?.origin ?? rp.origin };
       const tab = z.uuid().parse(req.get('x-oberon-tab'));
       const ownerCookie = prefix + 'owner_' + tab,
         browserCookie = prefix + 'browser_' + tab;
@@ -251,7 +259,14 @@ export function facilitatorRouter(crmGuard: RequestHandler) {
             })
             .parse(req.body);
           const binding = browser || secret();
-          const result = await begin(rp, input.kind, input.value, binding, crm, input.recovery);
+          const result = await begin(
+            ceremony,
+            input.kind,
+            input.value,
+            binding,
+            crm,
+            input.recovery,
+          );
           if ('challenge' in result)
             res.cookie(browserCookie, binding, { ...options, maxAge: 120000 });
           return res.json(result);
@@ -267,7 +282,7 @@ export function facilitatorRouter(crmGuard: RequestHandler) {
             })
             .parse(req.body);
           const result = await finish(
-            rp,
+            ceremony,
             input.kind,
             input.challenge,
             browser,

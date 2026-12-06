@@ -1,5 +1,7 @@
 # OBERON-SYSTEM — Arquitectura
 
+Destino aprobado con un Express, una DB y frontera por host. El portal conserva /app/ en origen propio. [F2](iterations/2026-12-pwa-6b3-f2.md)
+
 PWA-6A separa las sesiones por contexto y verifica actor, identidad efectiva y asignación dentro de la transacción. Accesos PWA exige una sesión CRM vigente vinculada con WebAuthn, y el portal usa una autoridad separada para delegar. PWA-6B.2 añade workspace de solo lectura y reanudación personal con credencial opaca rotatoria, preservando contexto, vencimiento absoluto y límites de autoridad de 6A/R1. El cliente verifica el contexto previo al restaurar una pestaña. [Informe](iterations/2026-12-pwa-6b2-facilitator-ux.md)
 
 ## Alta manual de pagos

@@ -38,6 +38,7 @@ afterAll(() => pool.end());
 // Tests simulate SiteGround's absent peer at the server socket, never via a
 // client header. This middleware exists only here; production has no such hook.
 function harness(overrides: AiIntegrationOptions = {}, peer: string | undefined = undefined) {
+  vi.stubEnv('APP_URL', 'https://' + host);
   const read = overrides.read ?? vi.fn(async () => sample());
   const app = express();
   app.use((req, _res, next) => {
@@ -156,7 +157,7 @@ it.each([undefined, '', 'http', 'HTTPS', 'https,http', 'http,https', 'https, htt
     const req = fetch().set('Passenger-Proto', 'https');
     if (proto === undefined) req.unset('X-Forwarded-Proto');
     else req.set('X-Forwarded-Proto', proto);
-    expect((await req).status).toBe(403);
+    expect((await req).status).toBe(proto === undefined ? 403 : 421);
     expect(read).not.toHaveBeenCalled();
   },
 );
@@ -166,7 +167,7 @@ it.each(['evil.invalid', `${host}:443`, `${host}.evil.invalid`])(
   async (value) => {
     vi.stubEnv('NODE_ENV', 'production');
     const { fetch, read } = harness();
-    expect((await fetch().set('Host', value).set('X-Forwarded-Host', host)).status).toBe(403);
+    expect((await fetch().set('Host', value).set('X-Forwarded-Host', host)).status).toBe(421);
     expect(read).not.toHaveBeenCalled();
   },
 );
@@ -234,7 +235,12 @@ it('no hay modo alternativo automático ni confianza en req.secure para un peer 
     ).status,
   ).toBe(403);
   expect(
-    (await request(app).get('/api/people').set('Authorization', `Bearer ${token}`)).status,
+    (
+      await request(app)
+        .get('/api/people')
+        .set('Host', host)
+        .set('Authorization', `Bearer ${token}`)
+    ).status,
   ).toBe(401);
   expect(read).not.toHaveBeenCalled();
 });

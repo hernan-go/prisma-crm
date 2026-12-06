@@ -1,5 +1,7 @@
 # OBERON-SYSTEM — Roadmap
 
+6B abierta. Revisar F2 local y acreditar transición, reversión y coexistencia física antes de avanzar. El estado de 6B.2 debajo es histórico. [F2](iterations/2026-12-pwa-6b3-f2.md)
+
 ## PWA-6B.2
 
 R1/R2 integradas y desplegadas en SG-2027 con el portal cerrado. F1 corregido y con regresión versionada, aún fuera de CI. Pendientes: restauración física Android/iOS, WebAuthn físico/CLI humana, foto de perfil, compatibilidad y rollback en SG-2027 y resolución de PWA-6B.3-F1. Portal, admisiones y piloto continúan cerrados. [Informe](iterations/2026-12-pwa-6b2-facilitator-ux.md)

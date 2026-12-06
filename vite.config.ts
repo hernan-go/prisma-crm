@@ -50,6 +50,7 @@ export default defineConfig({
   ],
   build: {
     outDir: 'dist/client',
+    manifest: true,
     rollupOptions: {
       input: { crm: 'index.html', portal: 'portal.html' },
       output: {

@@ -1,3 +1,5 @@
+import { locatePersonalResume } from '../server/facilitator-resume';
+vi.mock('@simplewebauthn/server', { spy: true });
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disposableDatabase } from '../server/disposable-database';
 import { commercialDate } from '../shared/education';
@@ -19,6 +21,7 @@ import {
 import { begin, finish, supervise } from '../server/facilitator-webauthn';
 import {
   atomic,
+  facilitatorContext,
   audit,
   crmBinding,
   digest,
@@ -682,6 +685,106 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('facilitator isolated MySQL
       vi.unstubAllEnvs();
     }
   }, 30000);
+  it('isolates split cookies and fences stale cancellations under the institution lock', async () => {
+    const crm = 'https://example.test',
+      origin = 'https://app.example.test';
+    const [{ revision }] = await query<{ revision: string }>(
+      'SELECT CAST(revision AS CHAR) revision FROM portal_access_state WHERE id=1',
+    );
+    for (const [key, value] of Object.entries({
+      APP_URL: crm,
+      FACILITATOR_ORIGIN: origin,
+      FACILITATOR_RP_ID: 'example.test',
+      FACILITATOR_ENABLED: 'true',
+      FACILITATOR_POLICY_REVISION: revision,
+    }))
+      vi.stubEnv(key, value);
+    try {
+      const password = randomUUID(),
+        email = 'split@example.test',
+        user = randomUUID();
+      await execute(
+        "INSERT INTO identity_users(id,display_name,status) VALUES (?,'Split QA','enabled')",
+        [user],
+      );
+      await execute("INSERT INTO identity_user_roles VALUES (?,'facilitator')", [user]);
+      const instructor = (await execute("INSERT INTO instructors(name) VALUES ('Split QA')"))
+        .insertId;
+      await execute(
+        'INSERT INTO facilitator_profiles(user_id,instructor_id,email,password_hash) VALUES (?,?,?,?)',
+        [user, instructor, email, await hashPassword(password)],
+      );
+      const http = request(createApp({}, {}, {}, false, false)),
+        tab = randomUUID();
+      const post = (action: string) =>
+        http
+          .post('/api/facilitators/' + action)
+          .set('Host', 'app.example.test')
+          .set('Origin', origin)
+          .set('X-Oberon-Request', '1')
+          .set('X-Oberon-Tab', tab);
+      const loginResponse = await post('login').send({ email, password }).expect(200);
+      const header = loginResponse.headers['set-cookie'][0];
+      expect(header).toMatch(/^__Host-.*HttpOnly; Secure; SameSite=Strict/);
+      expect(header).not.toContain('Domain=');
+      const cookie = header.split(';')[0],
+        token = cookie.split('=')[1];
+      const linked = await post('resume').set('Cookie', cookie).send({ kind: 'link' }).expect(200);
+      const resume = linked.headers['set-cookie'][0].split(';')[0].split('=')[1];
+      const locate = (origin: string) =>
+        facilitatorContext.run({ origin, revision }, () =>
+          locatePersonalResume([{ tab, personal: token, resume }]),
+        );
+      expect(await locate(origin)).toEqual({ context: digest(tab).toString('hex') });
+      expect(await locate(crm)).toEqual({ context: null });
+      await expect(
+        facilitatorContext.run({ origin: crm, revision }, () =>
+          atomic((db) => session(db, token, 'personal')),
+        ),
+      ).rejects.toMatchObject({ status: 403 });
+      const operation = randomUUID(),
+        cancel = (id: string) =>
+          post('operation')
+            .set('Cookie', cookie)
+            .send({ scope: 'personal', operation: id, cancel: true });
+      await cancel(operation).expect(200, { state: 'cancelled' });
+      await cancel(operation).expect(200, { state: 'cancelled' });
+      const pending = randomUUID();
+      const gate = await pool.getConnection();
+      try {
+        await gate.beginTransaction();
+        await gate.query('SELECT initialized FROM identity_institution WHERE id=1 FOR UPDATE');
+        await gate.query('UPDATE portal_access_state SET revision=revision+1 WHERE id=1');
+        const stale = facilitatorContext.run({ origin, revision }, () =>
+          atomic((db) =>
+            audit(
+              db,
+              user,
+              'personal.cancelled',
+              user,
+              null,
+              null,
+              mutationOperation(user, 'personal', pending),
+            ),
+          ),
+        );
+        const rejected = expect(stale).rejects.toMatchObject({ status: 503 });
+        await gate.commit();
+        await rejected;
+        await cancel(pending).expect(503);
+        expect(
+          await query('SELECT event FROM facilitator_events WHERE operation_id=?', [
+            mutationOperation(user, 'personal', pending),
+          ]),
+        ).toHaveLength(0);
+      } finally {
+        await gate.rollback();
+        gate.release();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('keeps historical catalog references while closing archived or inactive access', async () => {
     const [{ admin_one: admin }] = await query<{ admin_one: string }>(
       'SELECT admin_one FROM identity_institution',
@@ -805,6 +908,39 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('facilitator isolated MySQL
     await expect(finish(rp, 'register', value, browser, '', {})).rejects.toMatchObject({
       status: 403,
     });
+    const [{ revision }] = await query<{ revision: string }>(
+      'SELECT CAST(revision AS CHAR) revision FROM portal_access_state WHERE id=1',
+    );
+    const portal = { origin: 'https://app.example.test', rpID: 'example.test' };
+    const scopedTicket = await supervise(user, 'recover', true, confirmation());
+    const registration = await facilitatorContext.run({ origin: portal.origin, revision }, () =>
+      begin(portal, 'register', scopedTicket!, browser),
+    );
+    if (!('challenge' in registration)) throw Error('Missing scoped challenge');
+    const verifier = await import('@simplewebauthn/server');
+    const verify = vi
+      .mocked(verifier.verifyRegistrationResponse)
+      .mockClear()
+      .mockRejectedValue(new Error('Synthetic invalid response'));
+    try {
+      for (const origin of ['https://example.test', portal.origin]) {
+        await expect(
+          facilitatorContext.run({ origin, revision }, () =>
+            finish({ ...portal, origin }, 'register', registration.challenge, browser, '', {}),
+          ),
+        ).rejects.toMatchObject({ status: 403 });
+      }
+      expect(verify).toHaveBeenCalledTimes(1);
+      expect(verify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          expectedOrigin: portal.origin,
+          expectedRPID: portal.rpID,
+          requireUserVerification: true,
+        }),
+      );
+    } finally {
+      verify.mockRestore();
+    }
     const expired = await supervise(user, 'enroll', true, confirmation());
     await execute('UPDATE facilitator_challenges SET expires_at=0 WHERE digest=?', [
       digest(expired!),

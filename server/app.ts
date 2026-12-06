@@ -1,3 +1,4 @@
+import { deployment, hostBoundary } from './portal-host.js';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -52,6 +53,8 @@ export function createApp(
       return false;
     }
   }
+  const hosts = deployment();
+  if (hosts) app.use(hostBoundary(hosts, facilitatorOpen));
   const portal = createPortalHttp(
     portalOptions === false ? undefined : (portalOptions ?? portalEnvironment()),
     portalOptions === undefined ? portalRecoveryEnvironment() : undefined,
@@ -67,7 +70,7 @@ export function createApp(
     ...authOptions,
     identityEnabled: authOptions.identityEnabled ?? binding?.loginEnabled ?? false,
   });
-  app.use('/api/facilitators', facilitatorRouter(auth.guard));
+  app.use('/api/facilitators', facilitatorRouter(auth.guard, hosts?.crm));
   app.get('/app', (req, res, next) => {
     if (req.path === '/app/') return next();
     res

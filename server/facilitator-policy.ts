@@ -6,10 +6,16 @@ export function relyingParty(
   origin: string | undefined,
   rpID: string | undefined,
   production: boolean,
+  crmOrigin?: string,
 ) {
   if (!origin || !rpID || !URL.canParse(origin)) return undefined;
   const url = new URL(origin);
-  if (url.origin !== origin || url.hostname !== rpID) return undefined;
+  if (
+    url.origin !== origin ||
+    (url.hostname !== rpID &&
+      !(crmOrigin === 'https://' + rpID && origin === 'https://app.' + rpID))
+  )
+    return undefined;
   const local = rpID === 'localhost';
   if (production && local) return undefined;
   if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) return undefined;

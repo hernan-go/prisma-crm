@@ -790,6 +790,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')(
         await linked();
         const old = process.env.NODE_ENV;
         try {
+          vi.stubEnv('APP_URL', 'https://crm.example');
           process.env.NODE_ENV = 'production';
           const google = simulatedGoogle('https://crm.example/api/auth/google/callback');
           const app = createApp(
@@ -804,10 +805,11 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')(
               loginEnabled: true,
             },
           );
-          const session = await request(app).get('/api/auth/session');
+          const session = await request(app).get('/api/auth/session').set('Host', 'crm.example');
           const csrfCookie = String(session.headers['set-cookie'][0]).split(';')[0];
           const started = await request(app)
             .post('/api/auth/google/login/start')
+            .set('Host', 'crm.example')
             .set('Cookie', csrfCookie)
             .set('Origin', 'https://crm.example')
             .type('form')
@@ -822,11 +824,13 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')(
           );
           const result = await request(app)
             .get(callback.pathname + callback.search)
+            .set('Host', 'crm.example')
             .set('Cookie', correlation.split(';')[0])
             .expect(303);
           expect(String(result.headers['set-cookie'])).toContain('__Host-prisma_identity=');
           expect(String(result.headers['set-cookie'])).toContain('Secure; SameSite=Strict');
         } finally {
+          vi.unstubAllEnvs();
           process.env.NODE_ENV = old;
         }
       });
@@ -1526,6 +1530,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')(
     it('sets production Host-prefixed Secure cookies without relying on forwarded protocol', async () => {
       const previous = process.env.NODE_ENV;
       try {
+        vi.stubEnv('APP_URL', 'https://example.invalid');
         process.env.NODE_ENV = 'production';
         const app = createApp(
           {},
@@ -1537,13 +1542,17 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')(
             database: disposableDatabase(),
           },
         );
-        const response = await request(app).get('/vincular-google').expect(200);
+        const response = await request(app)
+          .get('/vincular-google')
+          .set('Host', 'example.invalid')
+          .expect(200);
         const cookies = String(response.headers['set-cookie']);
         expect(cookies).toContain('__Host-prisma_binding_csrf=');
         expect(cookies).toContain('Secure');
         expect(cookies).toContain('HttpOnly');
         expect(cookies).not.toContain('Domain=');
       } finally {
+        vi.unstubAllEnvs();
         if (previous === undefined) delete process.env.NODE_ENV;
         else process.env.NODE_ENV = previous;
       }

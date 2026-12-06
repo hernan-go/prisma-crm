@@ -84,13 +84,17 @@ it('usa cookie Secure y prefijo Host en producción', async () => {
   const before = process.env.NODE_ENV;
   try {
     process.env.NODE_ENV = 'production';
+    vi.stubEnv('APP_URL', 'https://crm.example');
     const secure = createApp({ ...credentials, store: memorySessions() });
     const r = await request(secure)
       .post('/api/auth/login')
+      .set('Host', 'crm.example')
+      .set('Origin', 'https://crm.example')
       .send({ password: credentials.password });
     expect(r.headers['set-cookie'][0]).toContain('__Host-prisma_admin=');
     expect(r.headers['set-cookie'][0]).toContain('Secure');
   } finally {
+    vi.unstubAllEnvs();
     if (before === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = before;
   }

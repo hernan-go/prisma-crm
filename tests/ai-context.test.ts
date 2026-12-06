@@ -423,6 +423,7 @@ it('período inexistente devuelve 404 y errores internos no revelan SQL o secret
 
 it('HTTP en producción se rechaza incluso con excepción local y cabecera HTTPS falsificada', async () => {
   vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('APP_URL', 'https://crm.example.invalid');
   const app = createApp(admin, options({ publicOrigin: 'https://crm.example.invalid' }));
   expect(
     (
@@ -437,6 +438,7 @@ it('HTTP en producción se rechaza incluso con excepción local y cabecera HTTPS
 
 it('proxy exacto autorizado admite HTTPS; rechaza host ajeno y cadena de protocolos', async () => {
   vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('APP_URL', 'https://crm.example.invalid');
   const app = createApp(
     admin,
     options({ publicOrigin: 'https://crm.example.invalid', trustedProxyIps: '127.0.0.1' }),
@@ -448,13 +450,16 @@ it('proxy exacto autorizado admite HTTPS; rechaza host ajeno y cadena de protoco
       .set('X-Forwarded-Proto', proto)
       .set('Authorization', `Bearer ${token}`);
   expect((await fetch('crm.example.invalid', 'https')).status).toBe(200);
-  expect((await fetch('wrong.invalid', 'https')).status).toBe(403);
-  expect((await fetch('crm.example.invalid', 'https,http')).status).toBe(403);
+  expect((await fetch('wrong.invalid', 'https')).status).toBe(421);
+  expect((await fetch('crm.example.invalid', 'https,http')).status).toBe(421);
 });
 
 it('sin origen HTTPS o con proxy inválido falla cerrada en producción', async () => {
   vi.stubEnv('NODE_ENV', 'production');
-  expect((await request(createApp(admin, options())).get(url)).status).toBe(503);
+  vi.stubEnv('APP_URL', 'https://crm.example.invalid');
+  expect(
+    (await request(createApp(admin, options())).get(url).set('Host', 'crm.example.invalid')).status,
+  ).toBe(503);
   expect(
     (
       await request(
@@ -462,7 +467,9 @@ it('sin origen HTTPS o con proxy inválido falla cerrada en producción', async 
           admin,
           options({ publicOrigin: 'https://crm.example.invalid', trustedProxyIps: '*' }),
         ),
-      ).get(url)
+      )
+        .get(url)
+        .set('Host', 'crm.example.invalid')
     ).status,
   ).toBe(503);
 });

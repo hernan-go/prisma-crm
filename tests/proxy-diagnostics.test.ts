@@ -218,6 +218,7 @@ it('fallo del destino de logs no altera la respuesta', async () => {
 
 it('solo sesión administrativa válida genera diagnóstico; IA continúa deshabilitada sin consultar negocio', async () => {
   vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('APP_URL', 'https://crm.example');
   vi.stubEnv('PROXY_DIAGNOSTICS', 'true');
   const log = vi.fn();
   vi.spyOn(diagnosticFiles, 'createPrivateDiagnosticLog').mockReturnValue(
@@ -229,12 +230,18 @@ it('solo sesión administrativa válida genera diagnóstico; IA continúa deshab
     { hash: `scrypt:${'a'.repeat(32)}:${'b'.repeat(128)}`, secret: 's'.repeat(64), store },
     { tokenHash: '', publicOrigin: '', trustedProxyIps: '', allowLocalHttp: false, read },
   );
-  const anonymous = await request(app).get('/api/auth/session').set('X-Proxy-Check', 'baseline');
+  const anonymous = await request(app)
+    .get('/api/auth/session')
+    .set('Host', 'crm.example')
+    .set('Origin', 'https://crm.example')
+    .set('X-Proxy-Check', 'baseline');
   expect(anonymous.body).toEqual({ authenticated: false, configured: true });
   expect(log).not.toHaveBeenCalled();
   const cookie = `__Host-prisma_admin=${randomBytes(32).toString('hex')}`;
   const authenticated = await request(app)
     .get('/api/auth/session')
+    .set('Host', 'crm.example')
+    .set('Origin', 'https://crm.example')
     .set('Cookie', cookie)
     .set('X-Proxy-Check', 'baseline');
   expect(authenticated.body).toEqual({ authenticated: true, configured: true });
@@ -244,6 +251,8 @@ it('solo sesión administrativa válida genera diagnóstico; IA continúa deshab
     (
       await request(app)
         .get('/api/integrations/ai/monthly-context?period=2026-10')
+        .set('Host', 'crm.example')
+        .set('Origin', 'https://crm.example')
         .set('Cookie', cookie)
         .set('X-Proxy-Check', 'baseline')
     ).status,
@@ -252,6 +261,21 @@ it('solo sesión administrativa válida genera diagnóstico; IA continúa deshab
   expect(store.set).not.toHaveBeenCalled();
   expect(store.delete).not.toHaveBeenCalled();
   expect(JSON.stringify(log.mock.calls)).not.toContain(cookie);
-  expect((await request(app).get('/api/people')).status).toBe(401);
-  expect((await request(app).post('/api/auth/session').set('Cookie', cookie)).status).toBe(404);
+  expect(
+    (
+      await request(app)
+        .get('/api/people')
+        .set('Host', 'crm.example')
+        .set('Origin', 'https://crm.example')
+    ).status,
+  ).toBe(401);
+  expect(
+    (
+      await request(app)
+        .post('/api/auth/session')
+        .set('Host', 'crm.example')
+        .set('Origin', 'https://crm.example')
+        .set('Cookie', cookie)
+    ).status,
+  ).toBe(404);
 });

@@ -1,6 +1,15 @@
 import { AppError } from './errors.js';
 import { execute, query, type Connection } from './db.js';
-import { atomic, audit, denied, digest, secret, session, time } from './facilitator-store.js';
+import {
+  atomic,
+  bearerDigest,
+  audit,
+  denied,
+  digest,
+  secret,
+  session,
+  time,
+} from './facilitator-store.js';
 
 type ContextCookie = { tab: string; personal: string; resume: string };
 
@@ -10,7 +19,7 @@ export function linkPersonalResume(personal: string) {
     const resume = secret();
     const result = await execute(
       'UPDATE facilitator_sessions SET resume_digest=? WHERE id=? AND resume_digest IS NULL',
-      [digest(resume), current.id],
+      [bearerDigest(resume), current.id],
       db,
     );
     if (result.affectedRows !== 1) throw denied();
@@ -35,7 +44,7 @@ async function resumable(db: Connection, cookies: ContextCookie[]) {
   if (!candidate?.context.resume) return undefined;
   const [matching] = await query<{ id: string }>(
     "SELECT id FROM facilitator_sessions WHERE id=? AND resume_digest=? AND kind='personal' FOR UPDATE",
-    [candidate.current.id, digest(candidate.context.resume)],
+    [candidate.current.id, bearerDigest(candidate.context.resume)],
     db,
   );
   return matching ? candidate : undefined;
@@ -60,7 +69,7 @@ export function rotatePersonalResume(cookies: ContextCookie[], context: string) 
     // Keep the session ID and its absolute expiration for selective revocation.
     await execute(
       'UPDATE facilitator_sessions SET digest=?,resume_digest=? WHERE id=?',
-      [digest(personal), digest(resume), current.id],
+      [bearerDigest(personal), bearerDigest(resume), current.id],
       db,
     );
     await audit(db, current.user_id, 'personal.resume');

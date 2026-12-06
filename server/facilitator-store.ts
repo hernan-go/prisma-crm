@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { execute, query, transaction, type Connection } from './db.js';
 import { authorizePayment, type PaymentAuthority } from './payment-authority.js';
@@ -6,6 +7,16 @@ import { AppError } from './errors.js';
 export const denied = () => new AppError(403, 'Acceso no autorizado.');
 export const secret = () => randomBytes(32).toString('base64url');
 export const digest = (value: string) => createHash('sha256').update(value).digest();
+
+// Only short-lived bearer material is origin-bound. Tickets and operation IDs
+// retain their institutional namespace across deployments.
+export const facilitatorContext = new AsyncLocalStorage<{ origin: string; revision: string }>();
+export function bearerDigest(value: string) {
+  const context = facilitatorContext.getStore();
+  return digest(
+    context ? JSON.stringify(['facilitator', context.origin, context.revision, value]) : value,
+  );
+}
 
 type MutationScope = 'admin' | 'personal' | 'delegation' | 'key';
 
@@ -42,13 +53,19 @@ export function atomic<T>(work: (db: Connection) => Promise<T>, requireOpen = tr
       db,
     );
     if (!institution?.initialized) throw denied();
-    if (requireOpen) {
-      const [state] = await query<{ enabled: number }>(
-        'SELECT enabled FROM portal_access_state WHERE id=1 FOR UPDATE',
+    const context = facilitatorContext.getStore();
+    if (requireOpen || context) {
+      const [state] = await query<{ enabled: number; revision: string }>(
+        'SELECT enabled,CAST(revision AS CHAR) revision FROM portal_access_state WHERE id=1 FOR UPDATE',
         [],
         db,
       );
-      if (!state?.enabled) throw new AppError(503, 'Portal no disponible.');
+      if (
+        !state ||
+        (requireOpen && !state.enabled) ||
+        (context && context.revision !== state.revision)
+      )
+        throw new AppError(503, 'Portal no disponible.');
     }
     return work(db);
   });
@@ -107,7 +124,7 @@ export type Session = {
 export async function session(db: Connection, token: string, kind: Session['kind']) {
   const [s] = await query<Session>(
     'SELECT id,user_id,kind,revision,verified_at,expires_at,crm_binding,authority_proof FROM facilitator_sessions WHERE digest=? AND kind=? AND emergency_epoch=(SELECT emergency_epoch FROM portal_access_state WHERE id=1 FOR UPDATE) AND revoked_at IS NULL FOR UPDATE',
-    [digest(token), kind],
+    [bearerDigest(token), kind],
     db,
   );
   if (!s) throw denied();
@@ -140,7 +157,7 @@ export async function reinforced(
   crm?: PaymentAuthority,
 ) {
   const actor = await session(db, token, 'owner');
-  if (!proof || !actor.authority_proof?.equals(digest(proof))) throw denied();
+  if (!proof || !actor.authority_proof?.equals(bearerDigest(proof))) throw denied();
   if (crm) {
     if (!actor.crm_binding?.equals(await crmBinding(db, crm, actor.user_id))) throw denied();
   } else if (actor.crm_binding) throw denied();
@@ -168,13 +185,13 @@ export async function issue(
   const token = secret();
   await execute(
     'UPDATE facilitator_sessions SET revoked_at=? WHERE digest=? AND kind=? AND revoked_at IS NULL',
-    [now, digest(previous), kind],
+    [now, bearerDigest(previous), kind],
     db,
   );
   await execute(
     'INSERT INTO facilitator_sessions(digest,id,user_id,kind,revision,verified_at,expires_at,emergency_epoch) VALUES (?,?,?,?,?,?,?,(SELECT emergency_epoch FROM portal_access_state WHERE id=1))',
     [
-      digest(token),
+      bearerDigest(token),
       randomUUID(),
       user,
       kind,
@@ -208,24 +225,24 @@ export async function logout(token: string, kind: Session['kind'], browser = '')
       const now = await time(db);
       await execute(
         'UPDATE facilitator_challenges SET consumed_at=? WHERE binding=? AND consumed_at IS NULL',
-        [now, digest(browser)],
+        [now, bearerDigest(browser)],
         db,
       );
       await execute(
         'UPDATE facilitator_sessions SET revoked_at=? WHERE browser_binding=? AND digest<>? AND revoked_at IS NULL',
-        [now, digest(browser), digest(token)],
+        [now, bearerDigest(browser), bearerDigest(token)],
         db,
       );
     }
     const [s] = await query<{ user_id: string }>(
       'SELECT user_id FROM facilitator_sessions WHERE digest=? AND kind=? AND revoked_at IS NULL FOR UPDATE',
-      [digest(token), kind],
+      [bearerDigest(token), kind],
       db,
     );
     if (!s) return;
     await execute(
       'UPDATE facilitator_sessions SET revoked_at=? WHERE digest=?',
-      [await time(db), digest(token)],
+      [await time(db), bearerDigest(token)],
       db,
     );
     await audit(db, s.user_id, kind + '.logout');

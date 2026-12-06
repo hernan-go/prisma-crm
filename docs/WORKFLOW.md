@@ -297,6 +297,8 @@ Antes de proponer un retiro, comprobar PR y otras dependencias, referencias docu
 
 ## 10. Deploy productivo
 
+Para separar los orígenes aplicar además el [corte y reversión F2](iterations/2026-12-pwa-6b3-f2.md).
+
 SiteGround SG-2027 está vinculado a GitHub `main`. El propietario integra y despliega manualmente desde esa rama tras confirmar la CI aprobada del SHA exacto en `main`. Por política permanente del propietario, todos sus proyectos mantienen el autodeploy deshabilitado. Cada despliegue es manual y requiere autorización independiente después de aprobar la CI del SHA integrado. [Última evidencia](PROJECT_STATE.md)
 
 1. Aislar el cambio y revisar alcance, validaciones según riesgo, compatibilidad y recuperación.

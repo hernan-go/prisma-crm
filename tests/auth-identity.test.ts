@@ -203,10 +203,13 @@ it('logout rechaza solicitudes externas antes de cualquier revocación', async (
 it('logout produce cookies compatibles con emisión en producción', async () => {
   const old = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
+  vi.stubEnv('APP_URL', 'https://crm.example');
   try {
     vi.spyOn(identity, 'revokePresentedIdentitySession').mockResolvedValue(undefined);
     const response = await request(app())
       .post('/api/auth/logout')
+      .set('Host', 'crm.example')
+      .set('Origin', 'https://crm.example')
       .set('Cookie', `__Host-prisma_identity=${token}`);
     expect(response.status).toBe(200);
     const cookies = response.headers['set-cookie'] as unknown as string[];
@@ -219,6 +222,7 @@ it('logout produce cookies compatibles con emisión en producción', async () =>
       expect(cookie).not.toContain('Domain=');
     }
   } finally {
+    vi.unstubAllEnvs();
     if (old === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = old;
   }
