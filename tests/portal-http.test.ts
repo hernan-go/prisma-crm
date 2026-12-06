@@ -98,12 +98,14 @@ it('publishes only the portal installation resources when closed', async () => {
   const worker = await request(app).get('/app/sw.js');
   expect(worker.type).toMatch(/javascript/);
   for (const size of [192, 512]) {
-    const path = '/branding/icon-' + size + '.png';
-    const hash = createHash('sha256')
-      .update(await readFile('public' + path))
-      .digest('hex');
+    const path = '/branding/portal-icon-' + size + '.png';
+    const bytes = await readFile('public' + path);
+    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([size, size]);
+    const hash = createHash('sha256').update(bytes).digest('hex');
     expect(manifest.text).toContain(path + '?v=' + hash);
+    expect(worker.text).toContain(path);
     expect(worker.text).toContain(hash);
+    if (size === 192) expect(await readFile('portal.html', 'utf8')).toContain(path + '?v=' + hash);
   }
   expect(worker.headers['cache-control']).toContain('no-store');
   expect(worker.headers['service-worker-allowed']).toBe('/app/');

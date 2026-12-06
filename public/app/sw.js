@@ -3,8 +3,8 @@
 const cacheName = 'oberon:portal:icons';
 const icons = new Map(
   [
-    ['/branding/icon-192.png', '85df2d349cbe91c7fac101e13353cb6ae050ae6d24f4e95bce30b7b5583f6dab'],
-    ['/branding/icon-512.png', '7f359e625323748250824b6fe73499f4877d203d1ef6da48979216b7e552cf3e'],
+    ['/branding/portal-icon-192.png', 'b48fcc464d1ba8e17ac9246755864eb6ad2a2bf369a8f5738d854c0ff25eb8d0'],
+    ['/branding/portal-icon-512.png', '4c59602748abadbb8006ae066beb8484c7f3d2b17f4b4d437ab5c7d342348f33'],
   ].map(([path, digest]) => [self.location.origin + path + '?v=' + digest, digest]),
 );
 

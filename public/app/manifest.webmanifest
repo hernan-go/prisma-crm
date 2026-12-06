@@ -10,13 +10,13 @@
   "theme_color": "#202526",
   "icons": [
     {
-      "src": "/branding/icon-192.png?v=85df2d349cbe91c7fac101e13353cb6ae050ae6d24f4e95bce30b7b5583f6dab",
+      "src": "/branding/portal-icon-192.png?v=b48fcc464d1ba8e17ac9246755864eb6ad2a2bf369a8f5738d854c0ff25eb8d0",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/branding/icon-512.png?v=7f359e625323748250824b6fe73499f4877d203d1ef6da48979216b7e552cf3e",
+      "src": "/branding/portal-icon-512.png?v=4c59602748abadbb8006ae066beb8484c7f3d2b17f4b4d437ab5c7d342348f33",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

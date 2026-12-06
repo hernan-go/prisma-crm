@@ -162,7 +162,7 @@ export function hostBoundary(
     if (path === '/app/facilitadores')
       return facilitatorContext.run({ origin, revision: config.revision }, next);
     if (['/app/sw.js', '/app/manifest.webmanifest'].includes(path)) return next();
-    if (['/branding/icon-192.png', '/branding/icon-512.png'].includes(path))
+    if (['/branding/portal-icon-192.png', '/branding/portal-icon-512.png'].includes(path))
       return res.sendFile(path.slice(1), { root: resolve('dist/client') });
     if (/^\/assets\/[\w.-]+$/.test(path) && (await (assets ??= loadAssets())).has(path))
       return res.sendFile(path.slice(1), { root: resolve('dist/client') }, (err) => {

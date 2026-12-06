@@ -10,6 +10,11 @@ import {
   type Pending,
 } from './facilitator-intents';
 import { protectTransition, TransitionBusy } from './portal/updates';
+import {
+  canRememberOwner,
+  readRememberedOwner,
+  saveRememberedOwner,
+} from './portal/remembered-owner';
 import { FacilitatorWorkspace } from './portal/FacilitatorWorkspace';
 import type {
   FacilitatorAgenda,
@@ -122,7 +127,15 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   const [ownerWorkspace, setOwnerWorkspace] = useState<FacilitatorWorkspaceProfile>();
   const [revalidating, setRevalidating] = useState(false);
   const [generation, setGeneration] = useState(0);
+
+  const rememberAvailable = canRememberOwner(administration);
+  const [rememberedOwner, setRememberedOwner] = useState(() =>
+    rememberAvailable ? readRememberedOwner() : '',
+  );
+  const [ownerInput, setOwnerInput] = useState(rememberedOwner);
+  const [remember, setRemember] = useState(!!rememberedOwner);
   const [ownerId, setOwnerId] = useState('');
+
   const [delegated, renderDelegated] = useState<WindowInfo>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -435,7 +448,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     const result = await send<Directory>('profiles', {}, authority);
     setDirectory(result);
   }
-  async function authenticate(kind: 'register' | 'verify', value: string) {
+  async function authenticate(kind: 'register' | 'verify', value: string, persist = false) {
     if (kind === 'register') {
       const result = await send<
         { enrollmentUser: string } & (
@@ -479,6 +492,10 @@ export function FacilitatorAccess({ administration = false }: { administration?:
       const signedIn = await send<FacilitatorWorkspaceProfile>('workspace', {}, result.proof);
       setOwnerWorkspace(signedIn);
       if (signedIn.canDelegate) await refresh(result.proof);
+    }
+
+    if (rememberAvailable && persist && !updateRememberedOwner(value)) {
+      return 'Identidad verificada. El dispositivo no permitió recordar el UUID.';
     }
     return 'Identidad verificada.';
   }
@@ -705,15 +722,72 @@ export function FacilitatorAccess({ administration = false }: { administration?:
       </section>
     </fieldset>
   );
+
+  function updateRememberedOwner(value: string) {
+    if (!rememberAvailable || !saveRememberedOwner(value)) return false;
+    setRememberedOwner(value.toLowerCase());
+    setOwnerInput(value.toLowerCase());
+    setRemember(!!value);
+    return true;
+  }
+
   const ownerControls = (
     <fieldset disabled={busy} className="fac-controls" aria-label="Acceso de propietarios">
+      {rememberAvailable && rememberedOwner && !proof && (
+        <button
+          type="button"
+          onClick={() => void run(() => authenticate('verify', rememberedOwner))}
+        >
+          Verificar con mi passkey
+        </button>
+      )}
       <details open={administration || !!proof}>
         <summary>Acceso de propietarios</summary>
-        <form onSubmit={form((d) => authenticate('verify', String(d.get('user'))))}>
+
+        <form
+          onSubmit={form((d) => {
+            const value = String(d.get('user')).trim();
+            return authenticate('verify', value, rememberAvailable && d.has('remember-owner'));
+          })}
+        >
           <label>
             UUID institucional
-            <input name="user" required />
+            {rememberAvailable ? (
+              <input
+                name="user"
+                value={ownerInput}
+                onChange={(e) => setOwnerInput(e.target.value)}
+                required
+              />
+            ) : (
+              <input name="user" required />
+            )}
           </label>
+
+          {rememberAvailable && (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  name="remember-owner"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                />
+                Recordar este UUID en el dispositivo
+              </label>
+              {rememberedOwner && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!updateRememberedOwner(''))
+                      setMessage('El dispositivo no permitió olvidar el UUID.');
+                  }}
+                >
+                  Olvidar UUID guardado
+                </button>
+              )}
+            </>
+          )}
           <button>Verificar identidad</button>
         </form>
         <form onSubmit={form((d) => authenticate('register', String(d.get('ticket'))))}>
