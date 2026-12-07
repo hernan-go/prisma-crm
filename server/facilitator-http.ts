@@ -29,6 +29,18 @@ import {
   rotatePersonalResume,
 } from './facilitator-resume.js';
 
+import { listLearning, mutateLearning, readLearningDraft, resolveLearning } from './learning.js';
+import { learningId, learningRequest } from '../shared/learning.js';
+const classActions = [
+  'classlist',
+  'classdetail',
+  'classcreate',
+  'classsave',
+  'classpublish',
+  'classwithdraw',
+  'classreceipt',
+];
+const activityInput = z.strictObject({ activity: z.number().int().positive() });
 export function configuredRP() {
   const production = process.env.NODE_ENV === 'production';
   if (
@@ -108,7 +120,18 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
       throw denied();
     next();
   });
-  router.use(rateLimit({ ...limited, limit: 120 }), express.json({ limit: '32kb' }));
+  const ordinary = express.json({ limit: '32kb' });
+  const education = express.json({ limit: '288kb', inflate: false });
+  router.use(rateLimit({ ...limited, limit: 120 }), (req, res, next) => {
+    const path = req.path.slice(1);
+    if (
+      classActions.includes(path) &&
+      req.get('content-encoding') &&
+      req.get('content-encoding') !== 'identity'
+    )
+      return res.sendStatus(415);
+    return (['classcreate', 'classsave'].includes(path) ? education : ordinary)(req, res, next);
+  });
   router.use(['/login', '/begin', '/finish', '/resume'], rateLimit(limited));
   router.use(
     '/login',
@@ -156,8 +179,38 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
         !['available', 'begin', 'finish', 'admin', 'profiles', 'operation'].includes(action)
       )
         throw denied();
-      if (delegated && (proof || !['activity', 'agenda', 'delegate'].includes(action)))
+      if (
+        delegated &&
+        (proof || !['activity', 'agenda', 'delegate', ...classActions].includes(action))
+      )
         throw denied();
+      if (classActions.includes(action)) {
+        if (crm || req.get('x-oberon-context')) throw denied();
+        const authority = {
+          kind: 'facilitator' as const,
+          token: delegated || proof ? actor : personal,
+          delegation: delegated ?? null,
+          proof,
+        };
+        if (action === 'classlist') {
+          const input = activityInput.extend({ after: learningId.optional() }).parse(req.body);
+          return res.json(await listLearning(authority, { ...input, deleted: false }));
+        }
+        if (action === 'classdetail') {
+          const { activity, id } = activityInput.extend({ id: learningId }).parse(req.body);
+          return res.json(await readLearningDraft(authority, activity, id));
+        }
+        if (action === 'classreceipt') {
+          const { activity, operation } = activityInput
+            .extend({ operation: learningId })
+            .parse(req.body);
+          const receipt = await resolveLearning(authority, activity, operation);
+          return res.json(receipt?.[0] ?? null);
+        }
+        const input = learningRequest.parse(req.body);
+        if (action !== 'class' + input.mutation.kind) throw denied();
+        return res.json(await mutateLearning(authority, input));
+      }
       if (action === 'logout') {
         const kind = z.enum(['personal', 'owner']).parse(req.body?.kind);
         if (kind === 'owner' ? !actor && !browser : !personal) return res.json({ ok: true });
@@ -454,6 +507,15 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
     },
   );
   const errors: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
+    const type = (error as { type?: string })?.type;
+    if (type === 'entity.too.large') {
+      res.sendStatus(413);
+      return;
+    }
+    if (type === 'entity.parse.failed') {
+      res.sendStatus(400);
+      return;
+    }
     const code = (error as { code?: string })?.code;
     const status =
       error instanceof AppError

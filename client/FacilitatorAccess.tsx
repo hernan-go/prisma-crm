@@ -102,6 +102,14 @@ class RequestFailure extends Error {
     super('Solicitud rechazada o sin confirmar.');
   }
 }
+function temporarilyUnavailable(error: unknown) {
+  return (
+    !(error instanceof RequestFailure) ||
+    error.status === 408 ||
+    error.status === 429 ||
+    error.status >= 500
+  );
+}
 function choices(items: Item[]) {
   return items.map((item) => (
     <option key={item.id} value={item.id}>
@@ -125,6 +133,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   const [selected, select] = useState('');
   const [personal, setPersonal] = useState<FacilitatorWorkspaceProfile>();
   const [ownerWorkspace, setOwnerWorkspace] = useState<FacilitatorWorkspaceProfile>();
+  const [learningOffline, setLearningOffline] = useState(false);
   const [revalidating, setRevalidating] = useState(false);
   const [generation, setGeneration] = useState(0);
 
@@ -140,6 +149,11 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now);
+  const learning = useCallback(
+    (action: string, body: unknown) =>
+      send<unknown>(action, body, delegated ? '' : proof, delegated?.id),
+    [send, proof, delegated?.id],
+  );
   const loadAgenda = useCallback(
     (activity: number) =>
       send<FacilitatorAgenda>('agenda', { activity }, delegated ? '' : proof, delegated?.id),
@@ -302,8 +316,13 @@ export function FacilitatorAccess({ administration = false }: { administration?:
       setRevalidating(true);
       try {
         await send('activity', { activity: delegated.activity }, '', delegated.id);
+        if (active) setLearningOffline(false);
       } catch (error) {
         if (active) {
+          if (temporarilyUnavailable(error) && Date.now() < delegated.expiresAt) {
+            setLearningOffline(true);
+            return;
+          }
           if (!(error instanceof RequestFailure) || error.status >= 500) uncertain.current = true;
           setDelegated(undefined);
           setDirectory(undefined);
@@ -347,10 +366,17 @@ export function FacilitatorAccess({ administration = false }: { administration?:
           if (active) setDirectory(result);
         } else {
           const result = await send<FacilitatorWorkspaceProfile>('workspace', {}, proof);
-          if (active) (proof ? setOwnerWorkspace : setPersonal)(result);
+          if (active && (!expiry || Date.now() < expiry)) {
+            setLearningOffline(false);
+            (proof ? setOwnerWorkspace : setPersonal)(result);
+          }
         }
       } catch (error) {
         if (active) {
+          if (!administration && temporarilyUnavailable(error) && Date.now() < (expiry || 0)) {
+            setLearningOffline(true);
+            return;
+          }
           setProof('');
           setDirectory(undefined);
           setPersonal(undefined);
@@ -378,7 +404,19 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     const timer = window.setInterval(check, 60000);
     const expiry = !administration && (proof ? ownerWorkspace?.expiresAt : personal?.expiresAt);
     const expiryTimer = expiry
-      ? window.setTimeout(resume, Math.max(0, expiry - Date.now()))
+      ? window.setTimeout(
+          () => {
+            active = false;
+            setPersonal(undefined);
+            setOwnerWorkspace(undefined);
+            setDirectory(undefined);
+            setProof('');
+            setLearningOffline(false);
+            setRevalidating(false);
+            setMessage('Tu sesión venció. Volvé a ingresar.');
+          },
+          Math.max(0, expiry - Date.now()),
+        )
       : undefined;
     return () => {
       active = false;
@@ -491,6 +529,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     else {
       const signedIn = await send<FacilitatorWorkspaceProfile>('workspace', {}, result.proof);
       setOwnerWorkspace(signedIn);
+      setLearningOffline(false);
       if (signedIn.canDelegate) await refresh(result.proof);
     }
 
@@ -652,6 +691,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
       onSubmit={form(async (d) => {
         await send('login', Object.fromEntries(d));
         setPersonal(await send<FacilitatorWorkspaceProfile>('workspace', {}));
+        setLearningOffline(false);
         sessionStorage.setItem('oberon:facilitator:portal-personal', 'active');
         try {
           await send('resume', { kind: 'link' });
@@ -683,9 +723,12 @@ export function FacilitatorAccess({ administration = false }: { administration?:
           </p>
         )}
         <button
-          disabled={now >= delegated.expiresAt}
+          data-renew-delegation
+          disabled={learningOffline || revalidating || now >= delegated.expiresAt}
           onClick={() =>
             void run(async () => {
+              if (delegatedRef.current !== delegated || Date.now() >= delegated.expiresAt)
+                return 'La ventana de delegación venció.';
               const result = await mutate<WindowInfo>(
                 'delegation',
                 'delegate',
@@ -693,6 +736,13 @@ export function FacilitatorAccess({ administration = false }: { administration?:
                 '',
                 delegated.id,
               );
+              if (
+                delegatedRef.current !== delegated ||
+                Date.now() >= delegated.expiresAt ||
+                result.id !== delegated.id ||
+                Date.now() >= result.expiresAt
+              )
+                return 'La ventana de delegación ya no está disponible.';
               setDelegated({ ...delegated, ...result });
               return 'Ventana renovada.';
             })
@@ -1043,9 +1093,10 @@ export function FacilitatorAccess({ administration = false }: { administration?:
         key={JSON.stringify([delegated?.id ?? workspace.user, !!proof])}
         profile={workspace}
         actor={proof ? ownerId : workspace.user}
+        learning={learning}
         loadAgenda={loadAgenda}
         generation={generation}
-        blocked={busy || revalidating || Date.now() >= workspace.expiresAt}
+        blocked={busy || revalidating || learningOffline || Date.now() >= workspace.expiresAt}
         banner={delegationBanner}
         account={!delegated ? (proof ? ownerAccount : personalControls) : undefined}
         menu={!delegated && workspace.canDelegate ? ownerControls : undefined}

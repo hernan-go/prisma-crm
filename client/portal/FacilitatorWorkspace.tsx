@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { BookOpen, Clock, ChevronRight, FolderOpen, House, Menu, UserRound, X } from 'lucide-react';
 import type {
   FacilitatorAgenda,
@@ -7,6 +7,8 @@ import type {
 import { WhatsAppLink } from '../WhatsAppLink';
 import './facilitator-workspace.css';
 
+import type { Transport } from './learning-session';
+const Classes = lazy(() => import('./LearningClasses'));
 const destinations = [
   { label: 'Inicio', Icon: House },
   { label: 'Clases', Icon: BookOpen },
@@ -34,6 +36,7 @@ export function FacilitatorWorkspace({
   profile,
   actor,
   loadAgenda,
+  learning,
   generation,
   blocked,
   banner,
@@ -43,6 +46,7 @@ export function FacilitatorWorkspace({
 }: {
   profile: FacilitatorWorkspaceProfile;
   actor: string;
+  learning?: Transport;
   loadAgenda(activity: number): Promise<FacilitatorAgenda>;
   generation: number;
   blocked: boolean;
@@ -51,6 +55,7 @@ export function FacilitatorWorkspace({
   menu?: ReactNode;
   notice?: ReactNode;
 }) {
+  const guard = useRef<(() => boolean) | null>(null);
   const [page, setPage] = useState<Page>('Inicio');
   const [activity, selectActivity] = useState<number>();
   const [groupId, selectGroup] = useState<number>();
@@ -113,7 +118,7 @@ export function FacilitatorWorkspace({
   }, [page]);
 
   function navigate(destination: Page) {
-    if (destination === page) return;
+    if (destination === page || (guard.current && !guard.current())) return;
     focusHeading.current = true;
     setResult(undefined);
     setPage(destination);
@@ -181,6 +186,7 @@ export function FacilitatorWorkspace({
                   value={activeId}
                   disabled={profile.activities.length < 2 || blocked}
                   onChange={(event) => {
+                    if (guard.current && !guard.current()) return;
                     selectActivity(Number(event.target.value));
                     selectGroup(undefined);
                     setResult(undefined);
@@ -209,7 +215,23 @@ export function FacilitatorWorkspace({
             </button>
           </div>
         </header>
-        {banner && <div className="fac-delegated">{banner}</div>}
+        {banner && (
+          <div
+            className="fac-delegated"
+            onClickCapture={(event) => {
+              if (
+                (event.target as Element).closest('button:not([data-renew-delegation])') &&
+                guard.current &&
+                !guard.current()
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            }}
+          >
+            {banner}
+          </div>
+        )}
         <main className="fac-page" aria-busy={blocked}>
           {notice}
           <section className="fac-welcome fac-card">
@@ -348,7 +370,22 @@ export function FacilitatorWorkspace({
               {!blocked && account}
             </section>
           )}
-          {(page === 'Clases' || page === 'Materiales') && (
+          {page === 'Clases' &&
+            learning &&
+            (activeId && Date.now() < profile.expiresAt ? (
+              <Suspense fallback={<p>Cargando clases…</p>}>
+                <Classes
+                  key={activeId}
+                  activity={activeId}
+                  send={learning}
+                  guard={guard}
+                  blocked={blocked}
+                />
+              </Suspense>
+            ) : (
+              <p>No hay una actividad autorizada disponible.</p>
+            ))}
+          {((page === 'Clases' && !learning) || page === 'Materiales') && (
             <section className="fac-card fac-unavailable">
               <p>Esta sección todavía no está disponible en el portal.</p>
             </section>
@@ -390,7 +427,22 @@ export function FacilitatorWorkspace({
             </button>
           ))}
         </nav>
-        {!blocked && menu}
+        {!blocked && (
+          <div
+            onClickCapture={(event) => {
+              if (
+                (event.target as Element).closest('button') &&
+                guard.current &&
+                !guard.current()
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            }}
+          >
+            {menu}
+          </div>
+        )}
       </dialog>
     </div>
   );

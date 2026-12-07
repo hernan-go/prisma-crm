@@ -1,3 +1,11 @@
+import express from 'express';
+import { request as httpRequest } from 'node:http';
+import { learningContent } from '../shared/learning';
+import { once } from 'node:events';
+import { hostBoundary } from '../server/portal-host';
+import { facilitatorRouter } from '../server/facilitator-http';
+import { facilitatorContext, bearerDigest } from '../server/facilitator-store';
+import { vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { execute, query, pool, transaction } from '../server/db';
@@ -111,6 +119,216 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('learning isolated MySQL', 
     delegated = { kind: 'facilitator', token: ownerToken, delegation: window.id };
   });
   afterAll(() => pool.end());
+  it('serves the bounded authoring workflow through the host boundary', async () => {
+    const origin = 'https://app.example.test',
+      crm = 'https://example.test',
+      tab = randomUUID();
+    const [policy] = await query<{ revision: string }>(
+      'SELECT CAST(revision AS CHAR) revision FROM portal_access_state WHERE id=1',
+    );
+    const revision = policy.revision;
+    vi.stubEnv('APP_URL', crm);
+    vi.stubEnv('FACILITATOR_ORIGIN', origin);
+    vi.stubEnv('FACILITATOR_ENABLED', 'true');
+    vi.stubEnv('FACILITATOR_RP_ID', 'example.test');
+    const ctx = { origin, revision };
+    const token = await facilitatorContext.run(ctx, () =>
+      atomic((db) => issue(db, user, 'personal', 1, '')),
+    );
+    const app = express();
+    app.use(
+      hostBoundary(
+        { crm, portal: origin, revision, enabled: true, production: false },
+        async () => true,
+      ),
+    );
+    app.use(
+      '/api/facilitators',
+      facilitatorRouter((_req, res) => {
+        res.sendStatus(403);
+      }, crm),
+    );
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') throw Error('Missing test port');
+    const headers = {
+      Host: 'app.example.test',
+      Origin: origin,
+      'content-type': 'application/json',
+      'x-oberon-tab': tab,
+      'x-oberon-request': '1',
+      Cookie: '__Host-oberon_facilitator_personal_' + tab + '=' + token,
+    };
+    const post = (action: string, body: unknown, extra: Record<string, string> = {}) =>
+      new Promise<Response>((resolve, reject) => {
+        const req = httpRequest(
+          {
+            hostname: '127.0.0.1',
+            port: addr.port,
+            path: '/api/facilitators/' + action,
+            method: 'POST',
+            headers: { ...headers, ...extra },
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (chunk: Buffer) => chunks.push(chunk));
+            res.on('end', () =>
+              resolve(new Response(Buffer.concat(chunks).toString(), { status: res.statusCode })),
+            );
+            res.on('error', reject);
+          },
+        );
+        req.on('error', reject);
+        req.end(JSON.stringify(body));
+      });
+    try {
+      const input = structuredClone(create());
+      input.mutation.content.blocks[0].content = Array.from({ length: 8 }, () => ({
+        text: 'á'.repeat(15500),
+      }));
+      const segments = input.mutation.content.blocks[0].content;
+      segments.push({ text: '' });
+      const bytes = () =>
+        Buffer.byteLength(JSON.stringify(learningContent.parse(input.mutation.content)));
+      segments[segments.length - 1].text = 'x'.repeat(262144 - bytes());
+      expect(bytes()).toBe(262144);
+      expect(Buffer.byteLength(JSON.stringify(input))).toBeLessThan(288 * 1024);
+      const first = await post('classcreate', input);
+      expect(first.status).toBe(200);
+      const row = await first.json();
+      expect(await (await post('classcreate', input)).json()).toEqual(row);
+      expect(
+        await (await post('classreceipt', { activity: 1, operation: input.operation })).json(),
+      ).toEqual(row);
+      const state = await (await post('classdetail', { activity: 1, id: row.id })).json();
+      expect(state.draft.title).toBe(content.title);
+      expect(state).not.toHaveProperty('versions');
+      const pub = await (
+        await post('classpublish', change(row.id, row.revision, 'publish'))
+      ).json();
+      expect(pub.publishedVersion).toBe(1);
+      const save = change(row.id, pub.revision, 'save', {
+        content: { ...content, title: 'New draft' },
+      });
+      const saved = await (await post('classsave', save)).json();
+      expect(saved.publishedVersion).toBe(1);
+      expect((await post('classsave', { ...save, operation: randomUUID() })).status).toBe(409);
+      expect((await post('classwithdraw', change(row.id, saved.revision, 'withdraw'))).status).toBe(
+        200,
+      );
+      expect((await post('classsave', change(row.id, saved.revision, 'unblock'))).status).toBe(403);
+      expect((await post('classlist', { activity: 3 })).status).toBe(403);
+      expect((await post('classlist', { activity: 1 }, { Origin: crm })).status).toBe(403);
+      expect(
+        (
+          await post(
+            'classlist',
+            { activity: 1 },
+            { Host: 'example.test', Origin: crm, 'x-oberon-context': 'crm' },
+          )
+        ).status,
+      ).toBe(403);
+      expect((await post('classcreate', { padding: 'x'.repeat(288 * 1024) })).status).toBe(413);
+      expect((await post('classlist', { padding: 'x'.repeat(33000) })).status).toBe(413);
+      expect((await post('classcreate', input, { 'content-encoding': 'gzip' })).status).toBe(415);
+      segments[segments.length - 1].text += 'x';
+      expect((await post('classcreate', input)).status).toBe(422);
+      const lockTime = async () =>
+        Number(
+          (await query<{ Value: string }>("SHOW GLOBAL STATUS LIKE 'Innodb_row_lock_time'"))[0]
+            .Value,
+        );
+      const writers = await Promise.all(
+        [1, 2, 3].map(async (number) => {
+          const id = randomUUID();
+          await execute(
+            "INSERT INTO identity_users(id,display_name,status) VALUES (?,'Synthetic writer','enabled')",
+            [id],
+          );
+          await execute("INSERT INTO identity_user_roles VALUES (?,'facilitator')", [id]);
+          await execute("INSERT INTO instructors(id,name) VALUES (?,'Test writer')", [
+            number + 100,
+          ]);
+          await execute(
+            "INSERT INTO facilitator_profiles(user_id,instructor_id,email,password_hash) VALUES (?,?,?,'unused')",
+            [id, number + 100, 'writer' + number + '@example.test'],
+          );
+          await execute(
+            'INSERT INTO facilitator_assignments(user_id,activity_id,enabled) VALUES (?,1,1)',
+            [id],
+          );
+          return facilitatorContext.run(ctx, () =>
+            atomic((db) => issue(db, id, 'personal', 1, '')),
+          );
+        }),
+      );
+      const initialLockTime = await lockTime();
+      const durations = await Promise.all(
+        writers.map(async (writer) => {
+          const start = performance.now();
+          expect(
+            (
+              await post('classcreate', create(), {
+                Cookie: '__Host-oberon_facilitator_personal_' + tab + '=' + writer,
+              })
+            ).status,
+          ).toBe(200);
+          return Math.round(performance.now() - start);
+        }),
+      );
+      process.stdout.write(
+        'Three concurrent requests, end-to-end ms: ' +
+          durations.join(', ') +
+          '; cumulative InnoDB lock wait ms: ' +
+          ((await lockTime()) - initialLockTime) +
+          '\n',
+      );
+      const window = await facilitatorContext.run(ctx, async () => {
+        const actor = await atomic(async (db) => {
+          const t = await issue(db, ownerId, 'owner', 1, '');
+          await execute(
+            'UPDATE facilitator_sessions SET authority_proof=? WHERE digest=?',
+            [bearerDigest(proof), bearerDigest(t)],
+            db,
+          );
+          return t;
+        });
+        const delegation = await changeDelegation(
+          actor,
+          { kind: 'start', user, activity: 1, operation: randomUUID() },
+          proof,
+        );
+        if (!('id' in delegation)) throw Error('Missing delegation');
+        return {
+          Cookie: '__Host-oberon_facilitator_owner_' + tab + '=' + actor,
+          'x-oberon-delegation': delegation.id,
+        };
+      });
+      expect((await post('classcreate', create(), window)).status).toBe(200);
+      expect((await post('classcreate', create(2), window)).status).toBe(403);
+      await execute(
+        'UPDATE facilitator_assignments SET enabled=0 WHERE user_id=? AND activity_id=1',
+        [user],
+      );
+      try {
+        expect((await post('classdetail', { activity: 1, id: row.id }, window)).status).toBe(403);
+        expect(
+          (await post('classreceipt', { activity: 1, operation: input.operation })).status,
+        ).toBe(403);
+      } finally {
+        await execute(
+          'UPDATE facilitator_assignments SET enabled=1 WHERE user_id=? AND activity_id=1',
+          [user],
+        );
+      }
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((err) => (err ? reject(err) : resolve())),
+      );
+      vi.unstubAllEnvs();
+    }
+  });
   it('migrates once, preserves baseline and allocates independent concurrent numbers', async () => {
     expect(await query("SELECT name FROM schema_migrations WHERE name='028.sql'")).toHaveLength(1);
     const [a, b, c] = await Promise.all([

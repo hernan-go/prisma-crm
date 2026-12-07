@@ -356,6 +356,14 @@ export function resolveLearning(authority: LearningAuthority, activity: number, 
     return receipt;
   });
 }
+export function readLearningDraft(authority: LearningAuthority, activity: number, id: string) {
+  return authorized(authority, activity, async (db) => {
+    const row = await classRow(db, activity, learningId.parse(id));
+    if (row.deleted) throw denied();
+    return { ...result(row, false), draft: contentOf(row.draft) };
+  });
+}
+
 export function readLearning(authority: LearningAuthority, activity: number, id: string) {
   z.number().int().positive().parse(activity);
   id = learningId.parse(id);

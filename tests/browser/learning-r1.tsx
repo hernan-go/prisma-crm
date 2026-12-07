@@ -1,0 +1,266 @@
+import { createRoot } from 'react-dom/client';
+import { FacilitatorAccess } from '../../client/FacilitatorAccess';
+import { empty } from '../../client/portal/learning-session';
+
+// Standalone loopback regression fixture. All identities, receipts and responses are synthetic.
+const root = createRoot(document.getElementById('root')!);
+const results = document.createElement('pre');
+document.body.prepend(results);
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+async function until<T>(label: string, read: () => T | undefined | false) {
+  const end = performance.now() + 8000;
+  while (performance.now() < end) {
+    const value = read();
+    if (value) return value;
+    await pause(30);
+  }
+  throw Error(label);
+}
+const button = (label: string) =>
+  [...document.querySelectorAll('button')].find(
+    (b) => b.textContent?.trim() === label && !b.matches(':disabled'),
+  );
+const click = async (label: string) => (await until(label, () => button(label))).click();
+function setInput(input: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+const title = () => document.querySelector<HTMLInputElement>('input[maxlength="240"]') ?? undefined;
+const id = crypto.randomUUID(),
+  actor = crypto.randomUUID(),
+  owner = crypto.randomUUID(),
+  delegation = crypto.randomUUID();
+const draft = { ...empty(), title: 'Initial' };
+const row = {
+  id,
+  activity: 1,
+  number: 1,
+  revision: 1,
+  version: 1,
+  publishedVersion: null,
+  blocked: false,
+  deleted: false,
+  changed: false,
+};
+let delegated = false,
+  authority = 200,
+  expiry = Date.now() + 180000,
+  saves = 0,
+  renewals = 0,
+  exits = 0;
+let saveMode: 'normal' | 'delay' | 'uncertain' | 'reject' = 'normal',
+  finish: (() => void) | undefined;
+function mockRequest(action: string, body: Record<string, unknown>, headers: Headers) {
+  const profile = {
+    user: actor,
+    displayName: 'Docente QA',
+    expiresAt: expiry,
+    canDelegate: false,
+    activities: [{ id: 1, name: 'Taller' }],
+  };
+  switch (action) {
+    case 'workspace':
+      if (delegated && !headers.has('X-Oberon-Authority'))
+        return new Response(null, { status: 403 });
+      return authority === 200
+        ? Response.json({ ...profile, canDelegate: delegated })
+        : new Response(null, { status: authority });
+    case 'activity':
+      return new Response('{}', { status: authority });
+    case 'begin':
+      return Response.json({
+        challenge: 'dGVzdA',
+        rpId: 'localhost',
+        userVerification: 'preferred',
+      });
+    case 'finish':
+      return Response.json({ proof: 'synthetic' });
+    case 'profiles':
+      return Response.json({
+        profiles: [{ user_id: actor, display_name: 'Docente QA', suspended: 0 }],
+        activities: profile.activities,
+        assignments: [{ user_id: actor, activity_id: 1 }],
+        delegations: [],
+        sessions: [],
+        instructors: [],
+      });
+    case 'delegate':
+      if (body.kind === 'renew') {
+        renewals++;
+        expiry += 60000;
+      }
+      if (body.kind === 'exit') exits++;
+      return Response.json({ id: delegation, warnAt: expiry - 1000, expiresAt: expiry });
+    case 'agenda':
+      return Response.json({ groups: [], year: 2026, month: 12 });
+    case 'classlist':
+      return Response.json([{ ...row, title: draft.title }]);
+    case 'classdetail':
+      return Response.json({ ...row, draft });
+    case 'classreceipt':
+      return Response.json(null);
+    case 'classsave': {
+      saves++;
+      if (saveMode === 'uncertain') throw Error('synthetic timeout');
+      if (saveMode === 'reject') return new Response(null, { status: 429 });
+      if (saveMode === 'delay')
+        return new Promise<Response>((resolve) => {
+          finish = () => resolve(Response.json(row));
+        });
+      return Response.json(row);
+    }
+    case 'available':
+    case 'logout':
+    case 'resume':
+      return Response.json({});
+    default:
+      throw Error('Unexpected action ' + action);
+  }
+}
+async function openClass() {
+  await click('Clases');
+  await click('Clase 1 · Initial');
+  return until('title', title);
+}
+async function validate() {
+  window.fetch = async (input, init) => {
+    const url = new URL(String(input), location.origin);
+    if (url.origin !== location.origin || !url.pathname.startsWith('/api/facilitators/'))
+      throw Error('Unexpected URL');
+    return mockRequest(
+      url.pathname.split('/').pop()!,
+      JSON.parse(String(init?.body)),
+      new Headers(init?.headers),
+    );
+  };
+  const pass = (label: string) => {
+    results.textContent += label + '\n';
+  };
+  const focus = () => window.dispatchEvent(new Event('focus'));
+  root.render(<FacilitatorAccess key="personal" />);
+  let field = await openClass();
+  saveMode = 'delay';
+  setInput(field, 'First');
+  await click('Guardar');
+  await until('delayed save', () => finish);
+  setInput(field, 'Later');
+  await pause(100);
+  saveMode = 'normal';
+  finish!();
+  await until(
+    'second autosave without revision change',
+    () => saves === 2 && document.body.textContent?.includes('Sin cambios pendientes.'),
+  );
+  if (field.value !== 'Later') throw Error('lost edit');
+  pass('002 · segunda escritura automática, revisión 1');
+  saveMode = 'reject';
+  setInput(field, 'Local');
+  await until('initial rejection', () => saves === 3);
+  await pause(3300);
+  if (saves !== 3) throw Error('retry loop');
+  pass('002 · 429 persistente sin bucle');
+  for (const code of [429, 503, 200]) {
+    authority = code;
+    focus();
+    await until(
+      'authority ' + code,
+      () =>
+        field === title() &&
+        field.value === 'Local' &&
+        field.matches(':disabled') === (code !== 200) &&
+        (code === 200 || !button('Guardar')),
+    );
+    await pause(100);
+    if (field !== title() || field.matches(':disabled') !== (code !== 200))
+      throw Error('authority ' + code);
+    pass('003 · ' + code + ' conserva la instancia y restringe/habilita edición');
+  }
+  authority = 403;
+  focus();
+  await until('403 removes content', () => !title() && !!button('Ingresar'));
+  pass('003 · 403 retira el editor');
+  authority = 200;
+  expiry = Date.now() + 3500;
+  root.render(<FacilitatorAccess key="expiry" />);
+  field = await openClass();
+  setInput(field, 'Expired');
+  authority = 503;
+  focus();
+  await until('expiry removes content', () => !title() && !!button('Ingresar'));
+  pass('003 · vencimiento efectivo retira el borrador tras 503');
+  authority = 200;
+  expiry = Date.now() + 120000;
+  delegated = true;
+  saveMode = 'uncertain';
+  // A synthetic authenticator exercises the UI flow without hardware or a real credential.
+  Object.defineProperty(navigator.credentials, 'get', {
+    configurable: true,
+    value: async () => ({
+      id: 'dGVzdA',
+      rawId: new Uint8Array([1]).buffer,
+      type: 'public-key',
+      response: {
+        clientDataJSON: new ArrayBuffer(1),
+        authenticatorData: new ArrayBuffer(1),
+        signature: new ArrayBuffer(1),
+        userHandle: null,
+      },
+      getClientExtensionResults: () => ({}),
+    }),
+  });
+  root.render(null);
+  await until('previous access unmounted', () => !document.querySelector('input[name=user]'));
+  root.render(<FacilitatorAccess key="delegate" />);
+  const identity = await until('owner input', () =>
+    document.querySelector<HTMLInputElement>('input[name=user]'),
+  );
+  setInput(identity, owner);
+  await click('Verificar identidad');
+  await until('open menu', () =>
+    document.querySelector<HTMLButtonElement>('button[aria-label="Abrir menú"]'),
+  ).then((b) => b.click());
+  const select = await until('assigned profile', () =>
+    document.querySelector<HTMLSelectElement>('dialog select'),
+  );
+  select.value = actor;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await click('Controlar Taller');
+  await until('delegation active', () => button('Renovar'));
+  field = await openClass();
+  setInput(field, 'Pending');
+  const oldConfirm = window.confirm;
+  window.confirm = () => false;
+  try {
+    await click('Renovar');
+    await until('renew dirty', () => renewals === 1 && !!button('Guardar'));
+    if (field !== title() || field.value !== 'Pending') throw Error('lost dirty delegation');
+    await click('Guardar');
+    await until('pending receipt', () => button('Consultar recibo y completar operación'));
+    await click('Salir del control delegado');
+    if (exits || field !== title()) throw Error('exit crossed pending write');
+    await click('Renovar');
+    await until(
+      'renew uncertain',
+      () => renewals === 2 && !!button('Consultar recibo y completar operación'),
+    );
+    if (field !== title() || field.value !== 'Pending') throw Error('lost uncertain delegation');
+    pass('004 · dos renovaciones, misma instancia y salida vetada en incertidumbre');
+    authority = 503;
+    focus();
+    await until('delegate restricted', () => field.matches(':disabled') && !button('Renovar'));
+    authority = 200;
+    await pause(120);
+    focus();
+    await until('delegate verified', () => !!button('Renovar'));
+    authority = 403;
+    focus();
+    await until('delegate revoked', () => !title());
+    pass('003 · delegación 503 → 200 → 403');
+  } finally {
+    window.confirm = oldConfirm;
+  }
+  pass('R1 OK');
+}
+void validate().catch((error: unknown) => {
+  results.textContent += 'FALLO · ' + String(error);
+});

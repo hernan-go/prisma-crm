@@ -1,6 +1,6 @@
 # OBERON-SYSTEM
 
-PWA-6C.1 agrega fundamentos educativos backend en implementación local, pendientes de revisión e integración. [Diseño y validación](docs/iterations/2026-12-pwa-6c1-educational-foundation.md).
+PWA-6C.1-R1 está integrada. PWA-6C.2 incorpora localmente autoría en el workspace docente, pendiente de revisión e integración. [Informe de autoría](docs/iterations/2026-12-pwa-6c2-educational-authoring.md).
 
 PWA-6B.3 F2/F3 está integrada y desplegada en `c6c4c1a24fafd54188f99874e811e4afc640126b`. El CRM conserva `oberon.com.ar` y el portal común usa `app.oberon.com.ar`. El propietario acreditó coexistencia Android, passkey existente, agenda, navegación y WhatsApp. Pendientes físicos: reanudación personal, iOS y actualización natural del icono. [Estado PWA-6B](docs/iterations/2026-12-pwa-6b3-f2.md).
 

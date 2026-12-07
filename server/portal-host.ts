@@ -76,6 +76,13 @@ const portalActions = new Set([
   'me',
   'workspace',
   'agenda',
+  'classlist',
+  'classdetail',
+  'classcreate',
+  'classsave',
+  'classpublish',
+  'classwithdraw',
+  'classreceipt',
   'activity',
 ]);
 const entries = ['/app', '/app/', '/app/facilitadores'];

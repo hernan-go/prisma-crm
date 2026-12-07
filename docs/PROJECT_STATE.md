@@ -1,6 +1,6 @@
 # OBERON-SYSTEM — Estado actual
 
-PWA-6C.1 implementada localmente sobre `9638d254466451486f42982265a4ffe2f5e37bb2`, pendiente de revisión independiente e integración. Migración 028 ensayada en MySQL descartable. [Fundamentos y evidencia](iterations/2026-12-pwa-6c1-educational-foundation.md).
+PWA-6C.1-R1 integrada en `76fb5cd` con CI #152 y #153 aprobadas (13/13). PWA-6C.2 y su corrección R1 implementadas y probadas localmente. Pendientes la revisión independiente de R1 y la QA física. Producción continúa en F3 y 028 está pendiente. [Informe de autoría](iterations/2026-12-pwa-6c2-educational-authoring.md).
 
 PWA-6B.3 F2/F3 integrada y desplegada en `c6c4c1a24fafd54188f99874e811e4afc640126b`. CI F2 #147/#148 y F3 #149/#150 aprobadas 12/12. `app.oberon.com.ar` usa dominio aparcado, HTTPS y redirecciones verificados. F3 desplegada el 06/12/2026 a las 17:30, exit code 0. Android: coexistencia, icono tras reinstalación, passkey existente, UUID recordado, temas, navegación, agenda y WhatsApp verificados por el propietario. CRM operativo. Siete sesiones antiguas revocadas con siete auditorías persistentes. Sin migraciones nuevas. Backup preventivo en `C:\dev\backups\OBERON\2026-12-06-pre-F2\`, estructura y datos comprobados, restauración no ensayada. Drenaje estricto no acreditado. Transición proporcionada al piloto sin usuarios externos, con riesgo residual aceptado. Pendientes: reanudación personal física, iOS y actualización natural del icono. Checkbox del UUID, mejora estética no bloqueante. [Informe](iterations/2026-12-pwa-6b3-f2.md)
 

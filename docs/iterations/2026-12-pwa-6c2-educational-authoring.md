@@ -1,0 +1,41 @@
+# PWA-6C.2 — Autoría educativa
+
+Implementación local sobre `76fb5cd4171276a19ccf819caeccbc975477081d`. 6C.1-R1 quedó integrada en ese SHA, con CI candidata #152 y CI de main #153 aprobadas. 6C.2 queda pendiente de revisión independiente, integración y aceptación integral. El último despliegue acreditado es F3. La migración 028 y la activación educativa siguen pendientes.
+
+## Experiencia y contratos
+
+Clases usa la actividad del workspace y el perfil efectivo. El listado usa cursor por UUID y páginas de 20. El detalle lee exclusivamente metadatos y borrador. Tiptap 3.35.1 se carga al abrir el editor. El adaptador convierte bloques, tramos, marcas, enlaces y listas planas al formato 1. La vista previa renderiza texto escapado y enlaces HTTPS. El backend sigue validando límites y contenido. La edición privada se conserva en memoria mientras el contexto es válido.
+
+Acciones POST bajo `/api/facilitators/`: `classlist`, `classdetail`, `classcreate`, `classsave`, `classpublish`, `classwithdraw` y `classreceipt`. Lista, detalle y recibo reciben actividad y su cursor, clase u operación según corresponda. Las cuatro mutaciones reciben el sobre de `learningRequest`; la acción de la URL debe coincidir con el discriminante. Solo las acciones docentes integran la allowlist del host portal y de delegación. Las cookies, cabeceras, política, origen y asignación siguen las guardas del router y de `withActivity`.
+
+Alta y guardado aceptan 288 KiB de JSON de transporte. El esquema admite hasta 256 KiB de contenido normalizado, 4.000 nodos, 500 bloques y 50 materiales. Las demás acciones conservan 32 KiB. Las siete rechazan compresión entrante. Respuestas privadas con `no-store`. El router distingue 400, 403, 409, 413, 415, 422, 429 y 503. Se conserva la cuota agregada existente de 120 pedidos/minuto por IP. Tres autores con una pausa mínima de tres segundos consumen hasta unas 60 escrituras/minuto antes de lecturas y comandos explícitos; un piloto compartiendo IP deberá observar los 429.
+
+Cada intención conserva UUID, carga y revisión. Guardar y autoguardar comparten una cola por instancia. El recibo pertenece al contexto original; un resultado incierto suspende el avance. Al publicar, primero se confirma la edición elegida y se verifica si entraron cambios durante el guardado. Un 409 requiere comparar con el servidor antes de elegir la edición. La protección R1 se adquiere antes de habilitar el editor y se conserva hasta salir, incluso con el foco fuera. Esto también pospone una actualización si se deja abierto un editor limpio. Un cierre abrupto puede perder cambios posteriores al último guardado confirmado.
+
+## Evidencia local
+
+- Typecheck, lint y build aprobados. Las advertencias de anotaciones PURE de Zod también aparecen en el build base.
+- 39 pruebas focalizadas iniciales aprobadas en cuatro archivos. El archivo de autoría pasó luego de seis a diez casos, los diez aprobados. Incluye escritura en vuelo, recibo de alta, guardado, publicación y retiro, revisión conflictiva y respuesta tardía después de abandonar el contexto.
+- Integración HTTP y MySQL 8.4 en instancia nueva, esquema sintético con marcador y UUID acreditados, puerto distinto de 3306. Pasó el caso de autoría con el límite exacto multibyte, exceso de un byte, método de conciliación, idempotencia, publicación, retiro, denegaciones, delegación válida y retiro de asignación. También pasó el caso de rollback por vencimiento durante auditoría en una ejecución focalizada. Se corrigieron errores de los fixtures de Host, binding de proof y rol de los tres autores.
+- Tres altas concurrentes de usuarios distintos en una actividad: 11, 16 y 18 ms de extremo a extremo. El contador global InnoDB de espera de bloqueo aumentó 15 ms durante esa ventana en la instancia aislada. El contador no desglosa filas ni permite extrapolar capacidad productiva.
+- Tamaños Vite en kB decimales. Editor diferido 382,69 sin comprimir y 123,85 gzip. Sección Clases 13,53 y 5,11 gzip; CSS 0,87 y 0,38 gzip. Portal inicial: entrada JS 3,16 gzip, acceso 16,20 → 17,00 gzip, forms 37,89 → 37,91 gzip, React 79,92 gzip. Incremento inicial aproximado 0,82 kB gzip, más 129,34 kB gzip diferidos hasta abrir el editor.
+- Navegador integrado, workspace V2 real con transporte sintético. Se observó autoguardado, paridad de preview, aviso ante tabla pegada y recuperación como texto, foco por Tab y navegación móvil. Con dos clientes del build, dos ediciones de la misma revisión produjeron conflicto y comparación explícita. Se observó el veto al cambio de actividad con resultado incierto, conciliación con el recibo, retiro de contenido al recibir 403 y la recarga de ambos clientes después de liberar el editor. Una respuesta demorada 12 segundos conservó el cliente anterior hasta confirmar y salir. El worker y los Web Locks eran reales. La identidad y los estados HTTP del fixture eran sintéticos.
+- El navegador mostró navegación móvil con 433 px CSS efectivos, sin desborde horizontal en la medición. Los atajos del navegador integrado no cambiaron el factor de zoom. Pendientes de acreditación física: zoom 200 %, composición IME, caída real de conectividad en dispositivo y aceptación visual del propietario. El cambio de perfil real durante edición y la renovación WebAuthn en dispositivo también quedan pendientes. Los recorridos con DB y con navegador se ejecutaron por separado.
+
+## Revisión y continuidad
+
+La revisión independiente debe prestar atención a los límites de las dos representaciones, las transiciones de autoridad y el tratamiento de una escritura incierta. PWA-6C.3 conserva moderación, historial paginado, papelera, recuperación administrativa, conciliación entre sesiones y verificación del flujo reforzado desde CRM con portal cerrado. La aceptación operativa de 6C sigue pendiente.
+
+## Revisión focalizada PWA-6C.2-R1
+
+Estado local: implementado y probado para revisión independiente. Baseline integrado `76fb5cd4171276a19ccf819caeccbc975477081d`. Se conserva la evidencia histórica anterior.
+
+| Hallazgo | Causa y corrección | Evidencia local |
+| --- | --- | --- |
+| 001 | `learning-session.ts` descartaba la intención cuando fallaba el reintento. Una conciliación conserva UUID, carga y revisión hasta recibir confirmación o perder autoridad. | Las cuatro mutaciones fallaron en el candidato original ante timeout, recibo ausente y 429. Pasaron en R1, incluida la edición posterior y el recibo tardío. |
+| 002 | `LearningClasses.tsx` dependía de la revisión para rearmar el temporizador. Ahora observa si existe una edición nueva elegible; un rechazo deja habilitado el guardado explícito. | En navegador, edición durante guardado demorado con `changed=false`: segunda escritura automática en revisión 1. Ante 429 persistente no hubo otra escritura después del intervalo. |
+| 003 | `FacilitatorAccess.tsx` desmontaba el workspace ante 429/503. Conserva la instancia en memoria y pausa acciones durante la indisponibilidad. El vencimiento personal retira el acceso aun con la revalidación en vuelo. | En el portal real con transporte sintético, 429 y 503 conservaron el campo y su valor, 200 habilitó la edición, 403 y vencimiento retiraron el editor. En delegación se verificó 503 → 200 → 403. |
+| 004 | La captura del banner en `FacilitatorWorkspace.tsx` también interceptaba Renovar. La excepción identifica únicamente la renovación de la misma delegación vigente en `FacilitatorAccess.tsx`. | Se renovó con edición pendiente y con escritura incierta. La instancia y el texto persistieron. Salir quedó vetado ante la escritura incierta. Identidad, autenticador y HTTP sintéticos. |
+| 005 | `LearningEditor.tsx` comprobaba etiquetas sin validar su jerarquía. Tiptap convertía un ítem de dos párrafos en dos ítems. | Portapapeles y Tiptap reales: se observó la transformación original, el aviso en R1 y la recuperación de ambos textos por elección explícita. Una lista válida de un ítem conservó su estructura. |
+
+`npm run test:unit -- tests/learning-authoring.test.ts`: 14/14. Regresión de interfaz reproducible con Vite en `/tests/browser/learning-r1.html`. Typecheck, lint, build y controles Git aprobados. R1 modificó sólo cliente, regresiones y documentación. Sigue vigente la integración MySQL ya acreditada. Pendientes físicos y operativos consignados arriba.

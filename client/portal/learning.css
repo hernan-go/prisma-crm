@@ -1,0 +1,62 @@
+.learning {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.learning fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: 0.65rem;
+  padding: 1rem;
+}
+.learning label {
+  display: grid;
+  gap: 0.25rem;
+}
+.learning input,
+.learning textarea {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+}
+.learning button {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.7rem;
+  font: inherit;
+}
+.learning-tools {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+.learning .tiptap {
+  min-height: 10rem;
+  padding: 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0.4rem;
+  margin-top: 0.5rem;
+}
+.learning-preview,
+.learning .tiptap {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.learning :focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+.learning ul,
+.learning ol {
+  padding-inline-start: 1.5rem;
+}
+.learning-preview ul,
+.learning .tiptap ul {
+  list-style: disc;
+}
+.learning-preview ol,
+.learning .tiptap ol {
+  list-style: decimal;
+}

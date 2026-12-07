@@ -1,5 +1,7 @@
 # OBERON-SYSTEM — Decisiones de producto y arquitectura
 
+D6–D11 aprobadas para PWA-6C.2. D6 selecciona Tiptap OSS y adaptador v1. D7 exige dependencias mínimas, carga diferida y medición. D8 habilita autoría delegada por actividad. D9 acota HTTP al host del portal y fija 288 KiB para alta y guardado. D10 exige cola serial, intención estable y conciliación explícita. D11 requiere protección R1 antes de editar y borrador privado en memoria. [Implementación y evidencia](iterations/2026-12-pwa-6c2-educational-authoring.md).
+
 El propietario aprobó D1–D5 para PWA-6C.1 el 06/12/2026. Cubren recuperación a borrador, bloqueo persistente, guardado en servidor, recuperación administrativa durante cierre operativo, lotes atómicos y checkpoints separados del autoguardado. [Decisiones y alcance](iterations/2026-12-pwa-6c1-educational-foundation.md#decisiones-aprobadas).
 
 QG-036 queda sustituida únicamente en el requisito de mismo origen. CRM conserva su instalación en `oberon.com.ar` y el portal común usa `app.oberon.com.ar`. Se acepta el riesgo residual de no acreditar drenaje estricto debido al piloto sin usuarios externos. [Evidencia](iterations/2026-12-pwa-6b3-f2.md)
