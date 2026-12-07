@@ -1,5 +1,7 @@
 # OBERON-SYSTEM — Decisiones de producto y arquitectura
 
+El propietario aprobó D1–D5 para PWA-6C.1 el 06/12/2026. Cubren recuperación a borrador, bloqueo persistente, guardado en servidor, recuperación administrativa durante cierre operativo, lotes atómicos y checkpoints separados del autoguardado. [Decisiones y alcance](iterations/2026-12-pwa-6c1-educational-foundation.md#decisiones-aprobadas).
+
 QG-036 queda sustituida únicamente en el requisito de mismo origen. CRM conserva su instalación en `oberon.com.ar` y el portal común usa `app.oberon.com.ar`. Se acepta el riesgo residual de no acreditar drenaje estricto debido al piloto sin usuarios externos. [Evidencia](iterations/2026-12-pwa-6b3-f2.md)
 
 PWA-6A conserva Google individual para participantes. La administración de Accesos PWA combina una sesión CRM vigente con WebAuthn individual vinculado. El portal verifica por separado la capacidad explícita del propietario para delegar. [Informe local](iterations/2026-12-pwa-6a-facilitator-auth.md)

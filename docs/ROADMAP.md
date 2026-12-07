@@ -1,5 +1,7 @@
 # OBERON-SYSTEM — Roadmap
 
+PWA-6C.1 tiene fundamentos backend locales pendientes de revisión. Continúan PWA-6C.2 para editor/autoría y PWA-6C.3 para interfaces de moderación, historial y recuperación. La habilitación operativa depende de completar 6C. [Dependencias](iterations/2026-12-pwa-6c1-educational-foundation.md#dependencias-y-riesgos-residuales).
+
 PWA-6B.3 F2/F3 integrada y desplegada. Aceptación Android parcial acreditada. La aceptación excepcional del riesgo de drenaje aplica solo a esta transición de piloto sin usuarios externos. Pendientes de cierre: reanudación personal física, iOS, actualización natural del icono, reversión productiva y compatibilidad con assets históricos. Checkbox de UUID, mejora estética no bloqueante. Las secciones históricas de 6B.2 y la secuencia A4 no reflejan el estado vigente de 6B.3. [Evidencia y pendientes](iterations/2026-12-pwa-6b3-f2.md)
 
 ## PWA-6B.2

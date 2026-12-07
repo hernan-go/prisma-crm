@@ -1,5 +1,7 @@
 # OBERON-SYSTEM — Arquitectura
 
+PWA-6C.1 incorpora localmente clases por actividad, borradores con revisión optimista, snapshots inmutables, recibos y auditoría transaccional. Reutiliza autoridad docente y WebAuthn CRM. [Modelo, locks y límites](iterations/2026-12-pwa-6c1-educational-foundation.md).
+
 Un Express y una DB sirven CRM en oberon.com.ar y el portal común en app.oberon.com.ar, manteniendo /app/. [Decisión y evidencia F2](iterations/2026-12-pwa-6b3-f2.md)
 
 PWA-6A separa las sesiones por contexto y verifica actor, identidad efectiva y asignación dentro de la transacción. Accesos PWA exige una sesión CRM vigente vinculada con WebAuthn, y el portal usa una autoridad separada para delegar. PWA-6B.2 añade workspace de solo lectura y reanudación personal con credencial opaca rotatoria, preservando contexto, vencimiento absoluto y límites de autoridad de 6A/R1. El cliente verifica el contexto previo al restaurar una pestaña. [Informe](iterations/2026-12-pwa-6b2-facilitator-ux.md)

@@ -1,5 +1,7 @@
 # OBERON-SYSTEM — Migraciones productivas
 
+028 corresponde a PWA-6C.1 y está implementada y ensayada exclusivamente en MySQL descartable. Agrega cuatro tablas educativas, FK de publicación y dos triggers de inmutabilidad. Requiere 027 registrada y ausencia de esquema parcial. Su aplicación productiva queda pendiente de revisión y autorización. [Diseño y recuperación de DDL parcial](iterations/2026-12-pwa-6c1-educational-foundation.md#persistencia-e-invariantes).
+
 La 026 de PWA-6A se probó exclusivamente en laboratorios descartables. El propietario acreditó su aplicación y registro en SG-2027 antes del despliegue de PWA-6B.2. [Informe local](iterations/2026-12-pwa-6a-facilitator-auth.md)
 
 La 027 de PWA-6B.2 agrega un digest nullable a `facilitator_sessions` y un CHECK que lo limita a sesiones personales. Depende de 026 registrada. El esquema ampliado admite el backend anterior. Antes de desplegar código de reanudación, verificar columna `BINARY(32)` nullable, restricción y registro único. El propietario acreditó la aplicación y el registro de 026 y luego 027. No repetir el DDL ni el registro. Compatibilidad y rollback en SG-2027 sin acreditar. [Informe](iterations/2026-12-pwa-6b2-facilitator-ux.md)
