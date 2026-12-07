@@ -66,7 +66,13 @@ async function loadAssets() {
 }
 
 const common = ['available', 'begin', 'finish', 'logout', 'reclaim', 'profiles', 'operation'];
-const crmActions = new Set([...common, 'admin']);
+const crmActions = new Set([
+  ...common,
+  'admin',
+  'learningadmin',
+  'learningverify',
+  'learningfinish',
+]);
 const portalActions = new Set([
   ...common,
   'login',
@@ -83,6 +89,15 @@ const portalActions = new Set([
   'classpublish',
   'classwithdraw',
   'classreceipt',
+  'classregister',
+  'classcancel',
+  'classresolve',
+  'classtrash',
+  'classhistory',
+  'classversion',
+  'classdelete',
+  'classrestore',
+  'classcheckpoint',
   'activity',
 ]);
 const entries = ['/app', '/app/', '/app/facilitadores'];

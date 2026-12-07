@@ -29,6 +29,54 @@ export const empty = (): LearningContent => ({
 export function statusOf(error: unknown) {
   return error && typeof error === 'object' && 'status' in error ? Number(error.status) : 0;
 }
+export const intentOutcome = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('confirmed'), result: z.unknown() }),
+  z.object({ state: z.literal('pending'), executable: z.boolean() }),
+  z.object({ state: z.enum(['unknown', 'obsolete', 'cancelled']) }),
+]);
+type Outcome = z.infer<typeof intentOutcome>;
+export function pendingMessage(outcome: Outcome) {
+  if (outcome.state === 'pending')
+    return outcome.executable
+      ? 'Registro confirmado. Podés completar la operación o cancelarla.'
+      : 'La sesión cambió. Podés consultar o cancelar la intención original.';
+  return 'Resultado incierto. Si falta el registro, recuperalo antes de cancelar.';
+}
+export function definitiveRejection(error: unknown) {
+  return [400, 412, 413, 415, 422, 429].includes(statusOf(error));
+}
+// A second rejection cannot settle an earlier request whose response was lost.
+export async function submitRegistered(
+  call: Transport,
+  action: string,
+  input: unknown,
+  first: boolean,
+  active: () => boolean,
+  onRejected: () => void,
+): Promise<Outcome> {
+  let registration: Outcome;
+  try {
+    registration = intentOutcome.parse(await call('register', input));
+  } catch (error) {
+    if (first && definitiveRejection(error)) onRejected();
+    throw error;
+  }
+  if (registration.state !== 'pending' || !registration.executable || !active())
+    return registration;
+  try {
+    return { state: 'confirmed', result: await call(action, input) };
+  } catch (error) {
+    if (first && definitiveRejection(error) && active()) {
+      const outcome = intentOutcome.parse(await call('cancel', input));
+      if (outcome.state === 'cancelled') {
+        onRejected();
+        throw error;
+      }
+      return outcome;
+    }
+    throw error;
+  }
+}
 export class LearningSession {
   draft: LearningContent;
   confirmed: LearningContent;
@@ -94,35 +142,73 @@ export class LearningSession {
     } else if (replay) {
       this.message = 'La operación original sigue sin confirmar. Volvé a consultar el recibo.';
     } else if (status === 409) {
-      this.conflict = true;
-      this.pending = undefined;
-      this.message = 'La clase cambió. Compará ambas ediciones antes de guardar.';
-    } else if ([400, 413, 415, 422, 429, 412].includes(status)) {
-      this.pending = undefined;
-      this.message =
-        status === 429
+      this.message = 'Se detectó un conflicto. Verificá el resultado de la intención.';
+    } else if (definitiveRejection(error)) {
+      this.message = this.pending
+        ? 'Resultado pendiente. Consultá el registro.'
+        : status === 429
           ? 'Esperá un minuto antes de volver a guardar.'
-          : 'El servidor rechazó la solicitud. Revisá los datos antes de continuar.';
+          : 'Solicitud rechazada. Revisá los datos.';
     } else this.message = 'Resultado sin confirmar. Consultá el recibo antes de continuar.';
   }
-  private async perform(intent: Intent, resolve = false, allowReplay = true) {
+  private async perform(
+    intent: Intent,
+    mode: 'submit' | 'resolve' | 'verify' | 'register' | 'cancel' = 'submit',
+  ) {
+    const first = !this.pending;
     this.pending = intent;
-    let raw: unknown = null;
-    if (resolve) {
-      try {
-        raw = await this.send('classreceipt', {
-          activity: intent.activity,
-          operation: intent.operation,
-        });
-      } catch (error) {
-        if ([401, 403].includes(statusOf(error))) throw error;
-        throw Error('No se pudo consultar el recibo.');
+    const call: Transport = (action, body) => this.send('class' + action, body);
+    let outcome: Outcome;
+    if (mode === 'submit') {
+      outcome = await submitRegistered(
+        call,
+        intent.mutation.kind,
+        intent,
+        first,
+        () => !this.closed,
+        () => {
+          this.pending = undefined;
+        },
+      );
+    } else {
+      outcome = intentOutcome.parse(await call(mode === 'verify' ? 'resolve' : mode, intent));
+      if (
+        !this.closed &&
+        mode === 'resolve' &&
+        (outcome.state === 'unknown' || (outcome.state === 'pending' && outcome.executable))
+      ) {
+        outcome = await submitRegistered(
+          call,
+          intent.mutation.kind,
+          intent,
+          false,
+          () => !this.closed,
+          () => {},
+        );
       }
     }
     if (this.closed) return;
-    if (raw === null && !allowReplay) return;
-    if (raw === null) raw = await this.send('class' + intent.mutation.kind, intent);
-    if (this.closed) return;
+    if (outcome.state === 'confirmed') {
+      this.accept(intent, outcome.result);
+      return;
+    }
+    if (outcome.state === 'cancelled') {
+      this.pending = undefined;
+      this.attemptedDraft = this.draft;
+      this.message = 'Cancelación confirmada. Conservás la edición para guardarla manualmente.';
+      return;
+    }
+    if (outcome.state === 'obsolete') {
+      if (intent.mutation.kind === 'create') throw Error('Unexpected creation outcome');
+      this.pending = undefined;
+      this.conflict = true;
+      this.message =
+        'La revisión original ya no puede aplicarse. Compará tu edición con la actual.';
+      return;
+    }
+    this.message = pendingMessage(outcome);
+  }
+  private accept(intent: Intent, raw: unknown) {
     const row = summary.parse(raw),
       m = intent.mutation;
     if (
@@ -137,13 +223,22 @@ export class LearningSession {
     this.pending = undefined;
     this.message = 'Guardado confirmado.';
   }
-  async run(action: 'save' | 'publish' | 'withdraw' | 'resolve') {
-    if (this.closed || this.busy || this.conflict || (this.pending && action !== 'resolve')) return;
+  async run(
+    action: 'save' | 'publish' | 'withdraw' | 'resolve' | 'verify' | 'register' | 'cancel',
+  ) {
+    const recovery =
+      action === 'resolve' || action === 'verify' || action === 'register' || action === 'cancel';
+    if (this.closed || this.busy || this.conflict || (this.pending && !recovery)) return;
     this.busy = true;
     this.notify();
     try {
-      if (action === 'resolve') {
-        if (this.pending) await this.perform(this.pending, true);
+      if (
+        action === 'resolve' ||
+        action === 'verify' ||
+        action === 'register' ||
+        action === 'cancel'
+      ) {
+        if (this.pending) await this.perform(this.pending, action);
         return;
       }
       const chosen = this.draft;
@@ -167,6 +262,12 @@ export class LearningSession {
                 }
               : { kind: 'create', content: parsed.data },
           });
+          if (
+            this.pending ||
+            this.conflict ||
+            JSON.stringify(this.confirmed) !== JSON.stringify(parsed.data)
+          )
+            return;
         }
         if (this.closed) return;
         if (this.draft !== chosen) {
@@ -183,10 +284,10 @@ export class LearningSession {
         });
     } catch (error) {
       if (!this.closed) {
-        this.failure(error, action === 'resolve');
-        if (this.pending && action !== 'resolve' && !this.closed) {
+        this.failure(error, recovery);
+        if (this.pending && !recovery && !this.closed) {
           try {
-            await this.perform(this.pending, true, false);
+            await this.perform(this.pending, 'verify');
           } catch (receiptError) {
             if (!this.closed && [401, 403].includes(statusOf(receiptError)))
               this.failure(receiptError);

@@ -19,6 +19,7 @@ const items = new Map<
   }
 >();
 const send: Transport = async (action, body) => {
+  if (action === 'classregister') return { state: 'pending', executable: true };
   if (action === 'classlist') return [...items.values()];
   if (action === 'classdetail') return items.get((body as { id: string }).id);
   const { mutation, activity } = learningRequest.parse(body);

@@ -232,6 +232,11 @@ export default function App() {
   }, [location.pathname]);
   const [knowledgeUnsaved, setKnowledgeUnsaved] = useState(false);
   const [heldLocation, setHeldLocation] = useState(location);
+  const [learningBusy, setLearningBusy] = useState(false);
+  const holdLearning =
+    learningBusy &&
+    heldLocation.pathname === '/accesos-pwa' &&
+    location.pathname !== heldLocation.pathname;
   const holdKnowledge =
     knowledgeUnsaved && heldLocation.pathname === '/know-how' && location.pathname !== '/know-how';
   useEffect(() => {
@@ -240,6 +245,10 @@ export default function App() {
     return () => window.removeEventListener('knowledge-unsaved', listener);
   }, []);
   useEffect(() => {
+    if (holdLearning) {
+      navigate(heldLocation.pathname + heldLocation.search + heldLocation.hash, { replace: true });
+      return;
+    }
     if (!holdKnowledge) {
       setHeldLocation(location);
       return;
@@ -250,7 +259,7 @@ export default function App() {
     } else {
       navigate(heldLocation.pathname + heldLocation.search + heldLocation.hash, { replace: true });
     }
-  }, [holdKnowledge, heldLocation, location, navigate]);
+  }, [holdLearning, holdKnowledge, heldLocation, location, navigate]);
   const mobileMenu = useDisclosure();
   useEffect(() => {
     mobileMenu.setOpen(false);
@@ -393,7 +402,7 @@ export default function App() {
           >
             {location.pathname !== '/know-how' && <ErrorBox error={q.error} />}
             <ReceiptRecovery />
-            <Routes location={holdKnowledge ? heldLocation : location}>
+            <Routes location={holdLearning || holdKnowledge ? heldLocation : location}>
               <Route
                 path="/"
                 element={
@@ -417,7 +426,10 @@ export default function App() {
               />
               <Route path="/know-how" element={<Knowledge />} />
               <Route path="/configuracion" element={<Configuration />} />
-              <Route path="/accesos-pwa" element={<EducationAccess />} />
+              <Route
+                path="/accesos-pwa"
+                element={<EducationAccess protection={setLearningBusy} />}
+              />
               <Route
                 path="/configuracion/accesos-digitales"
                 element={<Navigate to="/accesos-pwa" replace />}

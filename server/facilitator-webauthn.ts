@@ -19,6 +19,7 @@ import {
   issue,
   mutationOperation,
   owner,
+  privileged,
   secret,
   time,
 } from './facilitator-store.js';
@@ -133,8 +134,10 @@ export function begin(
   browser: string,
   crm?: PaymentAuthority,
   recovery: string[] = [],
+  maintenanceActor?: string,
 ) {
   return atomic(async (db) => {
+    if (maintenanceActor !== undefined) await checkMaintenance(db, kind, crm, maintenanceActor);
     const user =
       kind === 'register'
         ? (await challenge(db, value, 'enroll', null)).user_id
@@ -202,7 +205,7 @@ export function begin(
       db,
     );
     return kind === 'register' ? { ...options, enrollmentUser: user } : options;
-  });
+  }, maintenanceActor === undefined);
 }
 
 export async function finish(
@@ -214,8 +217,10 @@ export async function finish(
   raw: unknown,
   crm?: PaymentAuthority,
   operation?: string,
+  maintenance = false,
 ) {
   const result = await atomic(async (db) => {
+    if (maintenance) await checkMaintenance(db, kind, crm, previous);
     const row = await challenge(db, value, kind, bearerDigest(browser));
     const user = row.user_id;
     const expected = {
@@ -288,8 +293,27 @@ export async function finish(
       [bearerDigest(browser), bearerDigest(proof), binding, bearerDigest(token)],
       db,
     );
+    if (maintenance && crm) await crmBinding(db, crm, user);
     return { token, proof };
-  });
+  }, !maintenance);
   if (!result) throw denied();
   return result;
+}
+
+async function checkMaintenance(
+  db: Connection,
+  kind: string,
+  crm: PaymentAuthority | undefined,
+  previous: string,
+) {
+  if (kind !== 'verify' || crm?.kind !== 'identity') throw denied();
+  await crmBinding(db, crm, crm.owner);
+  if (previous) {
+    const [prior] = await query<{ id: string }>(
+      'SELECT id FROM facilitator_sessions WHERE digest=? FOR UPDATE',
+      [bearerDigest(previous)],
+      db,
+    );
+    if (prior) await privileged(db, prior);
+  }
 }

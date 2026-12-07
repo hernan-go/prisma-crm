@@ -44,7 +44,7 @@ type WindowInfo = {
   activityName: string;
 };
 const ready = new Map<boolean, Promise<unknown>>();
-async function request<T>(
+export async function facilitatorRequest<T>(
   administration: boolean,
   action: string,
   body: unknown,
@@ -55,8 +55,11 @@ async function request<T>(
     'Content-Type': 'application/json',
     'X-Oberon-Request': '1',
     'X-Oberon-Contract': '1',
-    'X-Oberon-Tab': await claimTab(administration),
+    'X-Oberon-Tab': await claimTab(
+      administration && action.startsWith('learning') ? 'learning' : administration,
+    ),
   };
+  if (action.startsWith('class') || action === 'learningadmin') headers['X-Oberon-Learning'] = '2';
   if (administration) headers['X-Oberon-Context'] = 'crm';
   if (proof) headers['X-Oberon-Authority'] = proof;
   if (delegation) headers['X-Oberon-Delegation'] = delegation;
@@ -68,7 +71,7 @@ async function request<T>(
       cache: 'no-store',
       credentials: 'same-origin',
     });
-  const response = ['login', 'begin', 'finish'].includes(action)
+  const response = ['login', 'begin', 'finish', 'learningverify', 'learningfinish'].includes(action)
     ? await navigator.locks.request('oberon:facilitator:cookies', async () => {
         const first = await fetchRequest();
         if (first.status !== 429) return first;
@@ -120,7 +123,7 @@ function choices(items: Item[]) {
 export function FacilitatorAccess({ administration = false }: { administration?: boolean }) {
   const send = useCallback(
     <T,>(action: string, body: unknown, proof = '', delegation = '') =>
-      request<T>(administration, action, body, proof, delegation),
+      facilitatorRequest<T>(administration, action, body, proof, delegation),
     [administration],
   );
   const [pending, setPending] = useState<Pending>();

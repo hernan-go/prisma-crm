@@ -1,4 +1,5 @@
 import express from 'express';
+import { authentication } from '../server/auth';
 import { request as httpRequest } from 'node:http';
 import { learningContent } from '../shared/learning';
 import { once } from 'node:events';
@@ -6,7 +7,7 @@ import { hostBoundary } from '../server/portal-host';
 import { facilitatorRouter } from '../server/facilitator-http';
 import { facilitatorContext, bearerDigest } from '../server/facilitator-store';
 import { vi } from 'vitest';
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, createHash, sign, randomUUID } from 'node:crypto';
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { execute, query, pool, transaction } from '../server/db';
 import { migrate } from '../server/migrate';
@@ -14,15 +15,29 @@ import { disposableDatabase } from '../server/disposable-database';
 import { atomic, issue, digest, crmBinding } from '../server/facilitator-store';
 import { changeDelegation } from '../server/facilitator-access';
 import {
-  mutateLearning,
+  learningHistory,
+  learningVersion,
+  resolveLearningIntent,
+  mutateLearning as executeLearning,
   readLearning,
-  recoverLearning,
+  recoverLearning as executeBatch,
   resolveLearning,
   listLearning,
   type LearningAuthority,
 } from '../server/learning';
 import { deleteCatalog } from '../server/offerings';
 
+async function mutateLearning(authority: LearningAuthority, input: unknown) {
+  await resolveLearningIntent(authority, input, 'register');
+  return executeLearning(authority, input);
+}
+async function recoverLearning(
+  authority: Extract<LearningAuthority, { kind: 'admin' }>,
+  input: unknown,
+) {
+  await resolveLearningIntent(authority, input, 'register');
+  return executeBatch(authority, input);
+}
 const content = {
   format: 1,
   title: 'Synthetic class',
@@ -57,6 +72,11 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('learning isolated MySQL', 
     await execute('DROP TABLE learning_classes');
     await migrate('028.sql');
     await migrate('028.sql');
+    await execute('CREATE TABLE learning_intents (id INT)');
+    await expect(migrate('029.sql')).rejects.toThrow('parcial');
+    await execute('DROP TABLE learning_intents');
+    await migrate('029.sql');
+    await migrate('029.sql');
     user = randomUUID();
     for (const id of [ownerId, user])
       await execute(
@@ -119,6 +139,135 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('learning isolated MySQL', 
     delegated = { kind: 'facilitator', token: ownerToken, delegation: window.id };
   });
   afterAll(() => pool.end());
+  it('rejects execution without prior registration', async () => {
+    await expect(executeLearning(personal, create())).rejects.toMatchObject({ status: 409 });
+  });
+  it('binds registration, preserves historical receipts and rolls back a failed terminal transition', async () => {
+    const input = create(),
+      register = () => resolveLearningIntent(personal, input, 'register');
+    expect(await resolveLearningIntent(personal, input, 'cancel')).toEqual({ state: 'unknown' });
+    const before = await query('SELECT COUNT(*) n FROM learning_classes');
+    expect(await register()).toEqual({ state: 'pending', executable: true });
+    expect(await register()).toEqual(await resolveLearningIntent(personal, input));
+    await expect(resolveLearningIntent(delegated, input, 'cancel')).rejects.toMatchObject({
+      status: 403,
+    });
+    const altered = {
+      ...input,
+      mutation: { ...input.mutation, content: { ...content, title: 'Other' } },
+    };
+    await expect(resolveLearningIntent(personal, altered, 'register')).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(executeLearning(personal, altered)).rejects.toMatchObject({ status: 409 });
+    for (const table of ['learning_classes', 'learning_operations', 'learning_events']) {
+      await pool.query(
+        'CREATE TRIGGER reject_insert BEFORE INSERT ON ' +
+          table +
+          " FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic insert failure'",
+      );
+      try {
+        await expect(executeLearning(personal, input)).rejects.toThrow('Synthetic insert failure');
+      } finally {
+        await pool.query('DROP TRIGGER reject_insert');
+      }
+      expect(await register()).toEqual({ state: 'pending', executable: true });
+      expect(await query('SELECT COUNT(*) n FROM learning_classes')).toEqual(before);
+      expect(await resolveLearning(personal, 1, input.operation)).toBeNull();
+    }
+    await pool.query(
+      "CREATE TRIGGER reject_terminal BEFORE UPDATE ON learning_intents FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic transition failure'",
+    );
+    try {
+      await expect(executeLearning(personal, input)).rejects.toThrow(
+        'Synthetic transition failure',
+      );
+    } finally {
+      await pool.query('DROP TRIGGER reject_terminal');
+    }
+    expect(await resolveLearning(personal, 1, input.operation)).toBeNull();
+    expect(
+      await query('SELECT operation_id FROM learning_events WHERE operation_id=?', [
+        input.operation,
+      ]),
+    ).toHaveLength(0);
+    expect(await resolveLearningIntent(personal, input, 'cancel')).toEqual({ state: 'cancelled' });
+    expect(await register()).toEqual({ state: 'cancelled' });
+    await expect(executeLearning(personal, input)).rejects.toMatchObject({ status: 409 });
+    expect(await query('SELECT COUNT(*) n FROM learning_classes')).toEqual(before);
+    const old = create(),
+      result = await mutateLearning(personal, old);
+    const renewed: LearningAuthority = {
+      kind: 'facilitator',
+      delegation: null,
+      token: await atomic((db) => issue(db, user, 'personal', 1, '')),
+    };
+    expect(await resolveLearning(renewed, 1, old.operation)).toEqual([result]);
+    await expect(executeLearning(renewed, old)).rejects.toMatchObject({ status: 403 });
+    const historical = randomUUID();
+    await execute(
+      'INSERT INTO learning_operations(operation_id,actor_id,context_hash,request_hash,result_json) SELECT ?,actor_id,context_hash,request_hash,result_json FROM learning_operations WHERE operation_id=?',
+      [historical, old.operation],
+    );
+    expect(await resolveLearning(personal, 1, historical)).toEqual([result]);
+    await expect(resolveLearning(delegated, 1, historical)).rejects.toMatchObject({ status: 403 });
+  });
+  it.each(['execute', 'cancel'])(
+    'serializes %s first against the competing terminal transition',
+    async (first) => {
+      const input = create();
+      await resolveLearningIntent(personal, input, 'register');
+      const signal = randomUUID(),
+        gate = randomUUID(),
+        controller = await pool.getConnection();
+      const cancel = () => resolveLearningIntent(personal, input, 'cancel');
+      const apply = () => executeLearning(personal, input);
+      try {
+        await controller.execute('SELECT GET_LOCK(?,2)', [gate]);
+        // Signal only after the first transaction holds the intent and institution locks.
+        await pool.query(
+          "CREATE TRIGGER hold_terminal BEFORE UPDATE ON learning_intents FOR EACH ROW BEGIN DO GET_LOCK('" +
+            signal +
+            "',1); DO GET_LOCK('" +
+            gate +
+            "',8); DO RELEASE_LOCK('" +
+            gate +
+            "'); DO RELEASE_LOCK('" +
+            signal +
+            "'); END",
+        );
+        const winner = first === 'execute' ? apply() : cancel();
+        const deadline = Date.now() + 5000;
+        while (
+          !(await query<{ held: number | null }>('SELECT IS_USED_LOCK(?) held', [signal]))[0].held
+        ) {
+          if (Date.now() > deadline) throw Error('First transition did not reach the lock');
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        const loser = first === 'execute' ? cancel() : apply();
+        const results = Promise.allSettled([winner, loser]);
+        await controller.execute('SELECT RELEASE_LOCK(?)', [gate]);
+        const [a, b] = await results;
+        expect(a.status).toBe('fulfilled');
+        if (first === 'execute') {
+          expect(b).toMatchObject({ status: 'fulfilled', value: { state: 'confirmed' } });
+          expect(await apply()).toEqual(a.status === 'fulfilled' ? a.value : null);
+        } else {
+          expect(b).toMatchObject({ status: 'rejected', reason: { status: 409 } });
+          await expect(apply()).rejects.toMatchObject({ status: 409 });
+        }
+        expect(
+          await query('SELECT operation_id FROM learning_events WHERE operation_id=?', [
+            input.operation,
+          ]),
+        ).toHaveLength(first === 'execute' ? 1 : 0);
+      } finally {
+        await controller.execute('SELECT RELEASE_LOCK(?)', [gate]);
+        controller.release();
+        await pool.query('DROP TRIGGER IF EXISTS hold_terminal');
+      }
+    },
+  );
   it('serves the bounded authoring workflow through the host boundary', async () => {
     const origin = 'https://app.example.test',
       crm = 'https://example.test',
@@ -160,7 +309,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('learning isolated MySQL', 
       'x-oberon-request': '1',
       Cookie: '__Host-oberon_facilitator_personal_' + tab + '=' + token,
     };
-    const post = (action: string, body: unknown, extra: Record<string, string> = {}) =>
+    const rawPost = (action: string, body: unknown, extra: Record<string, string> = {}) =>
       new Promise<Response>((resolve, reject) => {
         const req = httpRequest(
           {
@@ -168,7 +317,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('learning isolated MySQL', 
             port: addr.port,
             path: '/api/facilitators/' + action,
             method: 'POST',
-            headers: { ...headers, ...extra },
+            headers: { ...headers, 'x-oberon-learning': '2', ...extra },
           },
           (res) => {
             const chunks: Buffer[] = [];
@@ -183,6 +332,17 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('learning isolated MySQL', 
         req.end(JSON.stringify(body));
       });
     try {
+      async function post(action: string, body: unknown, extra: Record<string, string> = {}) {
+        if (['classcreate', 'classsave', 'classpublish', 'classwithdraw'].includes(action)) {
+          const registration = await rawPost('classregister', body, extra);
+          if (!registration.ok) return registration;
+        }
+        return rawPost(action, body, extra);
+      }
+      expect((await rawPost('classcreate', create(), { 'x-oberon-learning': '1' })).status).toBe(
+        412,
+      );
+      expect((await rawPost('classcreate', create())).status).toBe(409);
       const input = structuredClone(create());
       input.mutation.content.blocks[0].content = Array.from({ length: 8 }, () => ({
         text: 'á'.repeat(15500),
@@ -194,7 +354,19 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('learning isolated MySQL', 
       segments[segments.length - 1].text = 'x'.repeat(262144 - bytes());
       expect(bytes()).toBe(262144);
       expect(Buffer.byteLength(JSON.stringify(input))).toBeLessThan(288 * 1024);
-      const first = await post('classcreate', input);
+      const started = performance.now();
+      const registered = await rawPost('classregister', input);
+      const registeredAt = performance.now();
+      expect(registered.status).toBe(200);
+      const first = await rawPost('classcreate', input);
+      process.stdout.write(
+        [
+          'Synthetic bytes/register ms/execute ms',
+          Buffer.byteLength(JSON.stringify(input)),
+          Math.round(registeredAt - started),
+          Math.round(performance.now() - registeredAt),
+        ].join(' ') + '\n',
+      );
       expect(first.status).toBe(200);
       const row = await first.json();
       expect(await (await post('classcreate', input)).json()).toEqual(row);
@@ -453,6 +625,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('learning isolated MySQL', 
       await expect(
         recoverLearning(admin, {
           ...input,
+          operation: randomUUID(),
           items: [input.items[0], { ...input.items[1], expectedRevision: 999 }],
         }),
       ).rejects.toMatchObject({ status: 409 });
@@ -672,7 +845,355 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('learning isolated MySQL', 
       ]),
     ).toHaveLength(0);
   });
+  it('paginates immutable history and distinguishes unknown, confirmed and obsolete intentions', async () => {
+    const input = create();
+    expect(await resolveLearningIntent(personal, input)).toEqual({ state: 'unknown' });
+    let row = await mutateLearning(personal, input);
+    expect((await resolveLearningIntent(personal, input)).state).toBe('confirmed');
+    await expect(resolveLearningIntent(delegated, input)).rejects.toMatchObject({ status: 403 });
+    await expect(
+      resolveLearningIntent(personal, {
+        ...input,
+        mutation: { ...input.mutation, content: { ...content, title: 'Different' } },
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    const future = create();
+    expect(await resolveLearningIntent(delegated, future)).toEqual({ state: 'unknown' });
+    expect((await mutateLearning(personal, future)).changed).toBe(true);
+    const stale = change(row.id, row.revision, 'delete');
+    for (let n = 0; n < 20; n++) {
+      row = await mutateLearning(
+        personal,
+        change(row.id, row.revision, 'save', { content: { ...content, title: 'Version ' + n } }),
+      );
+      row = await mutateLearning(personal, change(row.id, row.revision, 'checkpoint'));
+    }
+    expect(await resolveLearningIntent(personal, stale)).toEqual({ state: 'obsolete' });
+    await expect(mutateLearning(personal, stale)).rejects.toMatchObject({ status: 409 });
+    const target = { activity: 1, id: row.id };
+    const first = await learningHistory(personal, target);
+    const last = await learningHistory(personal, { ...target, before: first.at(-1)?.version });
+    expect([...first, ...last].map((v) => v.version)).toEqual(
+      Array.from({ length: 21 }, (_, i) => 21 - i),
+    );
+    expect((await learningVersion(personal, { ...target, version: 1 })).title).toBe(content.title);
+    await expect(
+      learningVersion(personal, { ...target, activity: 2, version: 1 }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+  it('verifies and renews CRM identity while closed and rolls back expiration during audit', async () => {
+    const other = randomUUID(),
+      crmOrigin = 'https://example.test',
+      portal = 'https://app.example.test',
+      tab = randomUUID();
+    const identity = digest(randomUUID()).toString('hex');
+    const crm = {
+      kind: 'identity',
+      owner: ownerId,
+      session: digest(identity).toString('hex'),
+    } as const;
+    await execute(
+      "INSERT INTO identity_users(id,display_name,status) VALUES (?,'Second','enabled')",
+      [other],
+    );
+    await execute("INSERT INTO identity_user_roles VALUES (?,'admin')", [other]);
+    await execute(
+      "INSERT INTO identity_external_accounts(provider,subject,user_id) VALUES ('google','learning-test',?)",
+      [ownerId],
+    );
+    await execute(
+      "INSERT INTO identity_sessions(token_hash,user_id,application,created_at,expires_at) VALUES (?,?,'crm',0,?)",
+      [crm.session, ownerId, Date.now() + 3600000],
+    );
+    await execute('UPDATE identity_institution SET admin_two=? WHERE id=1', [other]);
+    const input = create(),
+      row = await mutateLearning(personal, input);
+    const deleted = await mutateLearning(personal, change(row.id, row.revision, 'delete'));
+    const batch = {
+      operation: randomUUID(),
+      items: [{ activity: 1, id: row.id, expectedRevision: deleted.revision }],
+    };
+    const key = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }),
+      jwk = key.publicKey.export({ format: 'jwk' }),
+      id = Buffer.from(randomUUID());
+    const cose = Buffer.concat([
+      Buffer.from('a5010203262001215820', 'hex'),
+      Buffer.from(jwk.x!, 'base64url'),
+      Buffer.from('225820', 'hex'),
+      Buffer.from(jwk.y!, 'base64url'),
+    ]);
+    await execute('INSERT INTO facilitator_keys VALUES (?,?,?,0,NULL)', [id, ownerId, cose]);
+    const [policy] = await query<{ revision: string }>(
+      'SELECT CAST(revision AS CHAR) revision FROM portal_access_state WHERE id=1',
+    );
+    vi.stubEnv('APP_URL', crmOrigin);
+    vi.stubEnv('FACILITATOR_ORIGIN', portal);
+    vi.stubEnv('FACILITATOR_RP_ID', 'example.test');
+    vi.stubEnv('FACILITATOR_ENABLED', 'true');
+    const cfg = {
+      crm: crmOrigin,
+      portal,
+      revision: policy.revision,
+      enabled: true,
+      production: false,
+    };
+    const app = express();
+    app.use(hostBoundary(cfg, async () => false));
+    app.use(
+      '/api/facilitators',
+      facilitatorRouter(authentication({ identityEnabled: true }).guard, crmOrigin),
+    );
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') throw Error('Missing HTTP port');
+    const cookies = new Map([['prisma_identity', 'prisma_identity=' + identity]]);
+    let proof = '';
+    const post = async (action: string, body: unknown, headers: Record<string, string> = {}) => {
+      const res = await new Promise<Response>((resolve, reject) => {
+        const request = httpRequest(
+          {
+            hostname: '127.0.0.1',
+            port: addr.port,
+            path: '/api/facilitators/' + action,
+            method: 'POST',
+            headers: {
+              host: 'example.test',
+              origin: crmOrigin,
+              'x-oberon-request': '1',
+              'x-oberon-context': 'crm',
+              'x-oberon-tab': tab,
+              'x-oberon-authority': proof,
+              'x-oberon-learning': '2',
+              'content-type': 'application/json',
+              cookie: [...cookies.values()].join('; '),
+              ...headers,
+            },
+          },
+          (response) => {
+            const chunks: Buffer[] = [];
+            response.on('data', (chunk: Buffer) => chunks.push(chunk));
+            response.on('end', () => {
+              const headers = new Headers();
+              for (const cookie of response.headers['set-cookie'] ?? [])
+                headers.append('set-cookie', cookie);
+              resolve(
+                new Response(Buffer.concat(chunks), { status: response.statusCode, headers }),
+              );
+            });
+            response.on('error', reject);
+          },
+        );
+        request.on('error', reject);
+        request.end(JSON.stringify(body));
+      });
+      for (const c of res.headers.getSetCookie()) {
+        const pair = c.split(';')[0];
+        cookies.set(pair.split('=')[0], pair);
+      }
+      return res;
+    };
+    const rawAdmin = (command: string, input: unknown) => post('learningadmin', { command, input });
+    const adminCall = async (command: string, input: unknown) => {
+      if (['mutate', 'recover'].includes(command)) {
+        const registration = await rawAdmin('register', input);
+        if (!registration.ok) return registration;
+      }
+      return rawAdmin(command, input);
+    };
+    await execute('UPDATE portal_access_state SET enabled=0 WHERE id=1');
+    try {
+      expect((await post('learningverify', { kind: 'register', value: ownerId })).status).toBe(403);
+      expect((await post('learningverify', { kind: 'verify', value: other })).status).toBe(403);
+      const deniedHeaders: Record<string, string>[] = [
+        { 'x-oberon-context': 'portal' },
+        { origin: portal },
+        { host: 'app.example.test' },
+        { 'x-oberon-delegation': randomUUID() },
+      ];
+      for (const headers of deniedHeaders) {
+        expect((await post('learningverify', { kind: 'verify', value: ownerId }, headers)).ok).toBe(
+          false,
+        );
+      }
+      cfg.enabled = false;
+      expect((await post('learningverify', { kind: 'verify', value: ownerId })).status).toBe(503);
+      cfg.enabled = true;
+      const verify = async (counter: number, value: string, credential: Buffer) => {
+        const id = credential;
+        const begin = await post('learningverify', { kind: 'verify', value });
+        expect(begin.status).toBe(200);
+        const { challenge } = (await begin.json()) as { challenge: string };
+        const client = Buffer.from(
+          JSON.stringify({ type: 'webauthn.get', challenge, origin: crmOrigin }),
+        );
+        const auth = Buffer.concat([
+          createHash('sha256').update('example.test').digest(),
+          Buffer.from([5, 0, 0, 0, counter]),
+        ]);
+        const signature = sign(
+          'sha256',
+          Buffer.concat([auth, createHash('sha256').update(client).digest()]),
+          key.privateKey,
+        );
+        const raw = id.toString('base64url');
+        const finish = await post('learningfinish', {
+          kind: 'verify',
+          challenge,
+          response: {
+            id: raw,
+            rawId: raw,
+            type: 'public-key',
+            clientExtensionResults: {},
+            response: {
+              authenticatorData: auth.toString('base64url'),
+              clientDataJSON: client.toString('base64url'),
+              signature: signature.toString('base64url'),
+            },
+          },
+        });
+        expect(finish.status).toBe(200);
+        const renewed = (await finish.json()) as { proof: string; expiresAt: number };
+        expect(renewed.expiresAt).toBeGreaterThan(Date.now());
+        proof = renewed.proof;
+        const inspection = await adminCall('inspect', input.operation);
+        expect(inspection.status).toBe(200);
+        expect(await inspection.json()).toEqual({
+          state: 'confirmed',
+          items: [{ activity_id: 1, class_id: row.id, revision: 1, action: 'create' }],
+        });
+        expect((await adminCall('resolve', input)).status).toBe(403);
+      };
+      await verify(1, ownerId, id);
+      const target = { activity: 1, id: row.id };
+      expect(await (await adminCall('history', target)).json()).toEqual([{ version: 1 }]);
+      expect(await (await adminCall('version', { ...target, version: 1 })).json()).toMatchObject({
+        title: content.title,
+      });
+      const block = change(row.id, deleted.revision, 'block');
+      expect(await (await adminCall('mutate', block)).json()).toMatchObject({
+        blocked: true,
+        deleted: true,
+      });
+      expect(await (await adminCall('resolve', batch)).json()).toEqual({ state: 'obsolete' });
+      batch.items[0].expectedRevision++;
+      batch.operation = randomUUID();
+      const pending = change(row.id, deleted.revision + 1, 'unblock');
+      expect((await rawAdmin('register', pending)).status).toBe(200);
+      const oldProof = proof;
+      await verify(2, ownerId, id);
+      expect(
+        (
+          await post(
+            'learningadmin',
+            { command: 'inspect', input: input.operation },
+            { 'x-oberon-authority': oldProof },
+          )
+        ).status,
+      ).toBe(403);
+      expect((await adminCall('mutate', block)).status).toBe(403);
+      expect(await (await rawAdmin('resolve', block)).json()).toMatchObject({ state: 'confirmed' });
+      expect(await (await rawAdmin('register', pending)).json()).toEqual({
+        state: 'pending',
+        executable: false,
+      });
+      expect((await rawAdmin('mutate', pending)).status).toBe(403);
+      expect(await (await rawAdmin('cancel', pending)).json()).toEqual({ state: 'cancelled' });
+      expect(await (await adminCall('inspect', pending.operation)).json()).toEqual({
+        state: 'cancelled',
+        items: [],
+      });
+      expect(await (await adminCall('inspect', block.operation)).json()).toMatchObject({
+        state: 'confirmed',
+        items: [{ action: 'block' }],
+      });
+      const firstCookies = new Map(cookies),
+        firstProof = proof;
+      const second = digest(randomUUID()).toString('hex'),
+        secondKey = Buffer.from(randomUUID());
+      await execute(
+        "INSERT INTO identity_external_accounts(provider,subject,user_id) VALUES ('google','second-learning',?)",
+        [other],
+      );
+      await execute(
+        "INSERT INTO identity_sessions(token_hash,user_id,application,created_at,expires_at) VALUES (?,?,'crm',0,?)",
+        [digest(second).toString('hex'), other, Date.now() + 3600000],
+      );
+      await execute('INSERT INTO facilitator_owners(user_id,can_delegate) VALUES (?,0)', [other]);
+      await execute('INSERT INTO facilitator_keys VALUES (?,?,?,0,NULL)', [secondKey, other, cose]);
+      cookies.clear();
+      cookies.set('prisma_identity', 'prisma_identity=' + second);
+      proof = '';
+      await verify(1, other, secondKey);
+      expect((await rawAdmin('cancel', pending)).status).toBe(403);
+      expect((await rawAdmin('mutate', pending)).status).toBe(403);
+      expect(
+        await query('SELECT actor_id FROM facilitator_events WHERE actor_id=? AND event=?', [
+          other,
+          'inspect.' + input.operation,
+        ]),
+      ).toHaveLength(1);
+      await execute('UPDATE identity_sessions SET revoked_at=1 WHERE token_hash=?', [
+        digest(second).toString('hex'),
+      ]);
+      expect((await adminCall('inspect', input.operation)).status).toBe(401);
+      cookies.clear();
+      for (const [name, value] of firstCookies) cookies.set(name, value);
+      proof = firstProof;
+      expect((await adminCall('check', null)).status).toBe(200);
+      expect((await adminCall('recover', batch)).status).toBe(200);
+      expect(await (await adminCall('resolve', batch)).json()).toMatchObject({
+        state: 'confirmed',
+        result: [{ blocked: true, deleted: false, publishedVersion: null }],
+      });
+      const restored = await readLearning(admin, 1, row.id);
+      const remove = change(row.id, restored.revision, 'delete');
+      expect((await adminCall('mutate', remove)).status).toBe(200);
+      batch.items[0].expectedRevision = restored.revision + 1;
+      batch.operation = randomUUID();
+      await pool.query(
+        'CREATE TRIGGER learning_identity_delay BEFORE INSERT ON learning_events FOR EACH ROW DO SLEEP(1.5)',
+      );
+      try {
+        await execute('UPDATE identity_sessions SET expires_at=? WHERE token_hash=?', [
+          Date.now() + 1000,
+          crm.session,
+        ]);
+        const started = performance.now();
+        expect((await adminCall('recover', batch)).status).toBe(403);
+        expect(performance.now() - started).toBeGreaterThanOrEqual(1400);
+      } finally {
+        await pool.query('DROP TRIGGER learning_identity_delay');
+      }
+      expect((await readLearning(admin, 1, row.id)).deleted).toBe(true);
+      await expect(resolveLearning(admin, 1, batch.operation)).rejects.toMatchObject({
+        status: 403,
+      });
+      expect(
+        await query('SELECT state,receipt_id FROM learning_intents WHERE operation_id=?', [
+          batch.operation,
+        ]),
+      ).toEqual([{ state: 'PENDING', receipt_id: null }]);
+      expect(
+        await query('SELECT operation_id FROM learning_operations WHERE operation_id=?', [
+          batch.operation,
+        ]),
+      ).toHaveLength(0);
+      expect(
+        await query('SELECT operation_id FROM learning_events WHERE operation_id=?', [
+          batch.operation,
+        ]),
+      ).toHaveLength(0);
+    } finally {
+      await execute('UPDATE portal_access_state SET enabled=1 WHERE id=1');
+      vi.unstubAllEnvs();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
   it('serializes revocation before writing and denies expired delegation', async () => {
+    const outstanding = create();
+    await resolveLearningIntent(personal, outstanding, 'register');
     let release: () => void = () => undefined;
     let locked: () => void = () => undefined;
     const acquired = new Promise<void>((resolve) => {
@@ -692,14 +1213,20 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('learning isolated MySQL', 
       );
     });
     await acquired;
-    const write = mutateLearning(personal, create());
+    const write = expect(executeLearning(personal, outstanding)).rejects.toMatchObject({
+      status: 403,
+    });
     release();
     await revoke;
-    await expect(write).rejects.toMatchObject({ status: 403 });
+    await write;
     await execute(
       'UPDATE facilitator_assignments SET enabled=1 WHERE user_id=? AND activity_id=1',
       [user],
     );
+    await expect(resolveLearningIntent(personal, outstanding, 'cancel')).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(executeLearning(personal, outstanding)).rejects.toMatchObject({ status: 403 });
     await execute(
       'UPDATE facilitator_delegations SET expires_at=1 WHERE session_id IN (SELECT id FROM facilitator_sessions WHERE digest=?)',
       [digest(ownerToken)],

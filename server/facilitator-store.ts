@@ -164,7 +164,7 @@ export async function reinforced(
   return actor;
 }
 
-export async function privileged(db: Connection, actor: Session) {
+export async function privileged<T extends Pick<Session, 'id'>>(db: Connection, actor: T) {
   const live = await query(
     'SELECT d.id FROM facilitator_delegations d JOIN facilitator_assignments a ON a.user_id=d.user_id AND a.activity_id=d.activity_id AND a.enabled=1 AND a.revision=d.assignment_revision WHERE d.session_id=? AND d.revoked_at IS NULL AND d.expires_at>? FOR UPDATE',
     [actor.id, await time(db)],

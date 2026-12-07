@@ -1,5 +1,7 @@
 # OBERON-SYSTEM — Decisiones de producto y arquitectura
 
+D12–D18 aprobadas para PWA-6C.3. D12 autoriza mantenimiento individual reforzado con cierre institucional bajo el corte global. D13 permite inspección auditada por otro Super Admin. D14 exige conciliación concluyente. R1 implementa D15 (persistencia mínima), D16 (registro idempotente previo), D17 (terminales excluyentes y recuperación con autoridad vigente) y D18 (compatibilidad de recibos, bloqueo de escrituras antiguas y conservación). [Informe de administración](iterations/2026-12-pwa-6c3-educational-administration.md).
+
 D6–D11 aprobadas para PWA-6C.2. D6 selecciona Tiptap OSS y adaptador v1. D7 exige dependencias mínimas, carga diferida y medición. D8 habilita autoría delegada por actividad. D9 acota HTTP al host del portal y fija 288 KiB para alta y guardado. D10 exige cola serial, intención estable y conciliación explícita. D11 requiere protección R1 antes de editar y borrador privado en memoria. [Implementación y evidencia](iterations/2026-12-pwa-6c2-educational-authoring.md).
 
 El propietario aprobó D1–D5 para PWA-6C.1 el 06/12/2026. Cubren recuperación a borrador, bloqueo persistente, guardado en servidor, recuperación administrativa durante cierre operativo, lotes atómicos y checkpoints separados del autoguardado. [Decisiones y alcance](iterations/2026-12-pwa-6c1-educational-foundation.md#decisiones-aprobadas).

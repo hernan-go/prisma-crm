@@ -14,6 +14,7 @@ import type {
 import './education-access.css';
 import { AccessConfirmation } from './EducationConfirmation';
 import { ParticipantBinding } from './ParticipantBinding';
+import { LearningAdmin } from './LearningAdmin';
 import { FacilitatorAccess } from './FacilitatorAccess';
 
 const root = '/education-access';
@@ -28,7 +29,7 @@ export const educationDate = (n: number | null | undefined) =>
     ? 'Sin vigencia previa'
     : new Intl.DateTimeFormat('es-AR', { dateStyle: 'medium', timeZone: 'Etc/GMT+3' }).format(n);
 
-export function EducationAccess() {
+export function EducationAccess({ protection }: { protection?: (active: boolean) => void } = {}) {
   const [search, setSearch] = useState('');
   const q = useDebounce(search.trim());
   const [person, setPerson] = useState<EducationPerson>();
@@ -45,6 +46,7 @@ export function EducationAccess() {
         description="Tres meses de acceso al contenido disponible y a las incorporaciones durante ese período. Sin renovación automática."
       />
       <FacilitatorAccess administration />
+      <LearningAdmin protection={protection} />
       <section className="panel">
         <h2>Buscar una persona existente</h2>
         <Field label="Nombre, apellido o identificador CRM (mínimo 2 caracteres)">

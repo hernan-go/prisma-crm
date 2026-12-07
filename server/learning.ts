@@ -4,7 +4,16 @@ import { learningBatch, learningContent, learningId, learningRequest } from '../
 import { execute, query, type Connection } from './db.js';
 import { AppError } from './errors.js';
 import { withActivity } from './facilitator-access.js';
-import { atomic, denied, digest, privileged, reinforced, time } from './facilitator-store.js';
+import {
+  bearerDigest,
+  atomic,
+  audit,
+  denied,
+  digest,
+  privileged,
+  reinforced,
+  time,
+} from './facilitator-store.js';
 import type { PaymentAuthority } from './payment-authority.js';
 
 export type LearningAuthority =
@@ -51,7 +60,17 @@ function authorized<T>(
   work: (db: Connection, scope: Scope) => Promise<T>,
 ) {
   if (authority.kind === 'facilitator')
-    return withActivity(authority.token, authority.delegation, activity, work, authority.proof);
+    return withActivity(
+      authority.token,
+      authority.delegation,
+      activity,
+      async (db, scope) => {
+        const result = await work(db, scope);
+        if ((await time(db)) >= scope.expiresAt) throw denied();
+        return result;
+      },
+      authority.proof,
+    );
   // Closed-portal maintenance retains policy revision binding, session revocation,
   // emergency epoch, individual WebAuthn and current CRM session checks.
   return atomic(async (db) => {
@@ -264,6 +283,110 @@ async function previous(
     throw conflict();
   return decode(receipt.result_json) as Result[];
 }
+
+type Command = z.infer<typeof learningRequest> | z.infer<typeof learningBatch>;
+type IntentRow = {
+  owner_hash: Buffer;
+  context_hash: Buffer;
+  request_hash: Buffer;
+  state: 'PENDING' | 'COMMITTED' | 'CANCELLED';
+};
+
+async function ownerHash(db: Connection, authority: LearningAuthority, scope: Scope) {
+  // Reauthentication may rotate the bearer. Revocation epochs and assignment revisions
+  // distinguish a new grant from the authority that registered the command.
+  const [grant] = await query<{
+    kind: string;
+    revision: number;
+    emergency_epoch: number;
+    assignment_revision: number | null;
+  }>(
+    'SELECT s.kind,s.revision,s.emergency_epoch,a.revision assignment_revision FROM facilitator_sessions s LEFT JOIN facilitator_assignments a ON a.user_id=? AND a.activity_id=? WHERE s.digest=? FOR UPDATE',
+    [
+      scope.effective,
+      authority.kind === 'admin' ? 0 : scope.activity,
+      bearerDigest(authority.token),
+    ],
+    db,
+  );
+  if (!grant) throw denied();
+  return digest(
+    encode([
+      authority.kind,
+      authority.kind === 'admin' ? authority.crm.kind : null,
+      scope.actor,
+      scope.effective,
+      scope.delegation,
+      authority.kind === 'facilitator' ? scope.activity : null,
+      grant.kind,
+      grant.revision,
+      grant.emergency_epoch,
+      grant.assignment_revision,
+    ]),
+  );
+}
+async function committedReceipt(db: Connection, operation: string, row: IntentRow) {
+  const [receipt] = await query<{ result_json: unknown }>(
+    'SELECT result_json FROM learning_operations WHERE operation_id=? AND context_hash=? AND request_hash=? FOR UPDATE',
+    [operation, row.context_hash, row.request_hash],
+    db,
+  );
+  if (!receipt) throw conflict();
+  return decode(receipt.result_json) as Result[];
+}
+async function ownedIntent(
+  db: Connection,
+  authority: LearningAuthority,
+  scope: Scope,
+  operation: string,
+) {
+  const [row] = await query<IntentRow>(
+    'SELECT owner_hash,context_hash,request_hash,state FROM learning_intents WHERE operation_id=? FOR UPDATE',
+    [operation],
+    db,
+  );
+  if (!row) return null;
+  if (!row.owner_hash.equals(await ownerHash(db, authority, scope))) throw denied();
+  return row;
+}
+async function lockIntent(
+  db: Connection,
+  authority: LearningAuthority,
+  scope: Scope,
+  input: Command,
+) {
+  const row = await ownedIntent(db, authority, scope, input.operation);
+  if (!row) return null;
+  if (!row.request_hash.equals(digest(encode(input)))) throw conflict();
+  return row;
+}
+async function execution(
+  db: Connection,
+  authority: LearningAuthority,
+  scope: Scope,
+  input: Command,
+) {
+  const row = await lockIntent(db, authority, scope, input);
+  if (row && !row.context_hash.equals(context(authority, scope))) throw denied();
+  const receipt = await previous(db, authority, scope, input.operation, input);
+  if (receipt && (!row || row.state === 'COMMITTED')) return receipt;
+  if (receipt || row?.state !== 'PENDING') throw conflict();
+  return null;
+}
+async function terminal(
+  db: Connection,
+  operation: string,
+  state: 'COMMITTED' | 'CANCELLED',
+  scope: Scope,
+) {
+  const result = await execute(
+    "UPDATE learning_intents SET state=?,receipt_id=?,terminal_at=CURRENT_TIMESTAMP(3) WHERE operation_id=? AND state='PENDING'",
+    [state, state === 'COMMITTED' ? operation : null, operation],
+    db,
+  );
+  if (result.affectedRows !== 1) throw conflict();
+  if ((await time(db)) >= scope.expiresAt) throw denied();
+}
 async function record(
   db: Connection,
   authority: LearningAuthority,
@@ -296,12 +419,12 @@ async function record(
       db,
     );
   }
-  if ((await time(db)) >= scope.expiresAt) throw denied();
+  await terminal(db, operation, 'COMMITTED', scope);
 }
 export function mutateLearning(authority: LearningAuthority, raw: unknown) {
   const input = learningRequest.parse(raw);
   return authorized(authority, input.activity, async (db, scope) => {
-    const receipt = await previous(db, authority, scope, input.operation, input);
+    const receipt = await execution(db, authority, scope, input);
     if (receipt) return receipt[0];
     const item = await mutate(db, scope, input.mutation, authority.kind === 'admin');
     await record(db, authority, scope, input.operation, input, [item], [input.mutation.kind]);
@@ -315,7 +438,7 @@ export function recoverLearning(
   if (authority.kind !== 'admin') throw denied();
   const input = learningBatch.parse(raw);
   return authorized(authority, input.items[0].activity, async (db, scope) => {
-    const receipt = await previous(db, authority, scope, input.operation, input);
+    const receipt = await execution(db, authority, scope, input);
     if (receipt) return receipt;
     const results: Result[] = [];
     for (const item of [...input.items].sort(
@@ -350,15 +473,26 @@ export function resolveLearning(authority: LearningAuthority, activity: number, 
   z.number().int().positive().parse(activity);
   operation = learningId.parse(operation);
   return authorized(authority, activity, async (db, scope) => {
-    const receipt = await previous(db, authority, scope, operation);
+    const row = await ownedIntent(db, authority, scope, operation);
+    const receipt = row
+      ? row.state === 'COMMITTED'
+        ? await committedReceipt(db, operation, row)
+        : null
+      : await previous(db, authority, scope, operation);
     if (receipt?.some((item) => authority.kind !== 'admin' && item.activity !== activity))
       throw denied();
     return receipt;
   });
 }
-export function readLearningDraft(authority: LearningAuthority, activity: number, id: string) {
+export function readLearningDraft(
+  authority: LearningAuthority,
+  activity: number,
+  id: string,
+  comparing = false,
+) {
   return authorized(authority, activity, async (db) => {
     const row = await classRow(db, activity, learningId.parse(id));
+    if (row.deleted && comparing) throw conflict();
     if (row.deleted) throw denied();
     return { ...result(row, false), draft: contentOf(row.draft) };
   });
@@ -411,5 +545,174 @@ export function listLearning(authority: LearningAuthority, raw: unknown) {
       db,
     );
     return rows.map((row) => ({ ...result(row, false), title: contentOf(row.draft).title }));
+  });
+}
+
+export function learningVerification(authority: Extract<LearningAuthority, { kind: 'admin' }>) {
+  if (authority.crm.kind !== 'identity') throw denied();
+  return authorized(authority, 0, async (db, scope) => {
+    const [crm] = await query<{ expires_at: number }>(
+      "SELECT expires_at FROM identity_sessions WHERE token_hash=? AND user_id=? AND application='crm' FOR UPDATE",
+      [authority.crm.session, scope.actor],
+      db,
+    );
+    if (!crm) throw denied();
+    return { expiresAt: Math.min(scope.expiresAt, Number(crm.expires_at)) };
+  });
+}
+const classTarget = z.strictObject({ activity: z.number().int().positive(), id: learningId });
+export function learningHistory(authority: LearningAuthority, raw: unknown) {
+  const { activity, id, before } = classTarget
+    .extend({ before: z.number().int().positive().optional() })
+    .parse(raw);
+  return authorized(authority, activity, async (db) => {
+    await classRow(db, activity, id);
+    return query<{ version: number }>(
+      'SELECT version FROM learning_versions WHERE class_id=? AND (? IS NULL OR version<?) ORDER BY version DESC LIMIT 20',
+      [id, before ?? null, before ?? null],
+      db,
+    );
+  });
+}
+export function learningVersion(authority: LearningAuthority, raw: unknown) {
+  const { activity, id, version } = classTarget
+    .extend({ version: z.number().int().positive() })
+    .parse(raw);
+  return authorized(authority, activity, async (db) => {
+    await classRow(db, activity, id);
+    const [row] = await query<{ content: unknown }>(
+      'SELECT content FROM learning_versions WHERE class_id=? AND version=?',
+      [id, version],
+      db,
+    );
+    if (!row) throw denied();
+    return contentOf(row.content);
+  });
+}
+export function inspectLearning(
+  authority: Extract<LearningAuthority, { kind: 'admin' }>,
+  raw: unknown,
+) {
+  if (authority.kind !== 'admin' || authority.crm.kind !== 'identity') throw denied();
+  const operation = learningId.parse(raw);
+  return authorized(authority, 0, async (db, scope) => {
+    const items = await query<{
+      class_id: string;
+      activity_id: number;
+      revision: number;
+      action: string;
+    }>(
+      'SELECT class_id,activity_id,revision,action FROM learning_events WHERE operation_id=? ORDER BY activity_id,class_id LIMIT 20',
+      [operation],
+      db,
+    );
+    await audit(db, scope.actor, 'inspect.' + operation);
+    const [intent] = await query<{ state: IntentRow['state'] }>(
+      'SELECT state FROM learning_intents WHERE operation_id=?',
+      [operation],
+      db,
+    );
+    return {
+      state: items.length
+        ? 'confirmed'
+        : intent?.state === 'CANCELLED'
+          ? 'cancelled'
+          : intent?.state === 'PENDING'
+            ? 'pending'
+            : 'unknown',
+      items,
+    };
+  });
+}
+
+export function resolveLearningIntent(
+  authority: LearningAuthority,
+  raw: unknown,
+  mode: 'resolve' | 'register' | 'cancel' = 'resolve',
+) {
+  const input =
+    authority.kind === 'admin'
+      ? z.union([learningRequest, learningBatch]).parse(raw)
+      : learningRequest.parse(raw);
+  if (
+    'mutation' in input &&
+    ['block', 'unblock'].includes(input.mutation.kind) &&
+    authority.kind !== 'admin'
+  )
+    throw denied();
+  const activities =
+    'items' in input ? [...new Set(input.items.map((item) => item.activity))] : [input.activity];
+  return authorized(authority, activities[0], async (db, scope) => {
+    const row = await lockIntent(db, authority, scope, input);
+    const confirmed = (results: Result[]) => ({
+      state: 'confirmed' as const,
+      result: 'items' in input ? results : results[0],
+    });
+    if (!row) {
+      // Historical receipts remain bound to their original session.
+      const receipt = await previous(db, authority, scope, input.operation, input);
+      if (receipt) return confirmed(receipt);
+      if (mode === 'register') {
+        if (
+          'mutation' in input &&
+          authority.kind === 'admin' &&
+          !['block', 'unblock', 'delete', 'restore', 'checkpoint'].includes(input.mutation.kind)
+        )
+          throw denied();
+        const targets =
+          'items' in input
+            ? input.items
+            : input.mutation.kind === 'create'
+              ? []
+              : [{ ...input.mutation, activity: input.activity }];
+        for (const target of targets) await classRow(db, target.activity, target.id);
+        await execute(
+          'INSERT INTO learning_intents(operation_id,actor_id,effective_id,delegation_id,authority_kind,activity_scope,owner_hash,context_hash,request_hash) VALUES (?,?,?,?,?,?,?,?,?)',
+          [
+            input.operation,
+            scope.actor,
+            scope.effective,
+            scope.delegation,
+            authority.kind,
+            encode(activities),
+            await ownerHash(db, authority, scope),
+            context(authority, scope),
+            digest(encode(input)),
+          ],
+          db,
+        );
+        if ((await time(db)) >= scope.expiresAt) throw denied();
+        return { state: 'pending', executable: true };
+      }
+    } else {
+      if (row.state === 'COMMITTED') {
+        return confirmed(await committedReceipt(db, input.operation, row));
+      }
+      if (row.state === 'CANCELLED') return { state: 'cancelled' };
+      if (mode === 'cancel') {
+        await terminal(db, input.operation, 'CANCELLED', scope);
+        return { state: 'cancelled' };
+      }
+      if (mode === 'register')
+        return { state: 'pending', executable: row.context_hash.equals(context(authority, scope)) };
+    }
+    // Institution and class locks serialize this check with execution. Revisions
+    // only increase, including through deletion and restoration.
+    const targets =
+      'items' in input
+        ? input.items
+        : input.mutation.kind === 'create'
+          ? []
+          : [{ ...input.mutation, activity: input.activity }];
+    let obsolete = false;
+    for (const target of targets) {
+      const current = await classRow(db, target.activity, target.id);
+      if (current.revision > target.expectedRevision) obsolete = true;
+    }
+    if ((await time(db)) >= scope.expiresAt) throw denied();
+    if (obsolete) return { state: 'obsolete' };
+    return row
+      ? { state: 'pending', executable: row.context_hash.equals(context(authority, scope)) }
+      : { state: 'unknown' };
   });
 }

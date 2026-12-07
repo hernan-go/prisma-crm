@@ -29,7 +29,18 @@ import {
   rotatePersonalResume,
 } from './facilitator-resume.js';
 
-import { listLearning, mutateLearning, readLearningDraft, resolveLearning } from './learning.js';
+import {
+  learningVerification,
+  inspectLearning,
+  learningHistory,
+  learningVersion,
+  recoverLearning,
+  resolveLearningIntent,
+  listLearning,
+  mutateLearning,
+  readLearningDraft,
+  resolveLearning,
+} from './learning.js';
 import { learningId, learningRequest } from '../shared/learning.js';
 const classActions = [
   'classlist',
@@ -39,6 +50,15 @@ const classActions = [
   'classpublish',
   'classwithdraw',
   'classreceipt',
+  'classregister',
+  'classcancel',
+  'classresolve',
+  'classtrash',
+  'classhistory',
+  'classversion',
+  'classdelete',
+  'classrestore',
+  'classcheckpoint',
 ];
 const activityInput = z.strictObject({ activity: z.number().int().positive() });
 export function configuredRP() {
@@ -125,14 +145,21 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
   router.use(rateLimit({ ...limited, limit: 120 }), (req, res, next) => {
     const path = req.path.slice(1);
     if (
-      classActions.includes(path) &&
+      (classActions.includes(path) || path.startsWith('learning')) &&
       req.get('content-encoding') &&
       req.get('content-encoding') !== 'identity'
     )
       return res.sendStatus(415);
-    return (['classcreate', 'classsave'].includes(path) ? education : ordinary)(req, res, next);
+    return (
+      ['classcreate', 'classsave', 'classresolve', 'classregister', 'classcancel'].includes(path)
+        ? education
+        : ordinary
+    )(req, res, next);
   });
-  router.use(['/login', '/begin', '/finish', '/resume'], rateLimit(limited));
+  router.use(
+    ['/login', '/begin', '/finish', '/learningverify', '/learningfinish', '/resume'],
+    rateLimit(limited),
+  );
   router.use(
     '/login',
     rateLimit({
@@ -174,8 +201,63 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
       const delegated = req.get('x-oberon-delegation');
       const action = req.params.action;
       const crm: PaymentAuthority | undefined = res.locals.paymentAuthority;
+      const maintenance = ['learningadmin', 'learningverify', 'learningfinish'].includes(action);
+      if (
+        maintenance &&
+        (crm?.kind !== 'identity' ||
+          delegated ||
+          !crmOrigin ||
+          req.get('host') !== new URL(crmOrigin).host ||
+          req.get('origin') !== crmOrigin ||
+          req.get('x-oberon-context') !== 'crm')
+      )
+        throw denied();
+      if (action === 'learningadmin') {
+        if (crm?.kind !== 'identity') throw denied();
+        const authority = { kind: 'admin' as const, token: actor, proof, crm };
+        const { command, input } = z
+          .strictObject({ command: z.string(), input: z.unknown() })
+          .parse(req.body);
+        if (
+          ['register', 'cancel', 'mutate', 'recover'].includes(command) &&
+          req.get('x-oberon-learning') !== '2'
+        )
+          return res.sendStatus(412);
+        switch (command) {
+          case 'register':
+          case 'cancel':
+            return res.json(await resolveLearningIntent(authority, input, command));
+          case 'check':
+            return res.json(await learningVerification(authority));
+          case 'list':
+            return res.json(await listLearning(authority, input));
+          case 'history':
+            return res.json(await learningHistory(authority, input));
+          case 'version':
+            return res.json(await learningVersion(authority, input));
+          case 'resolve':
+            return res.json(await resolveLearningIntent(authority, input));
+          case 'recover':
+            return res.json(await recoverLearning(authority, input));
+          case 'inspect':
+            return res.json(await inspectLearning(authority, input));
+          case 'mutate': {
+            const parsed = learningRequest.parse(input);
+            if (
+              !['block', 'unblock', 'delete', 'restore', 'checkpoint'].includes(
+                parsed.mutation.kind,
+              )
+            )
+              throw denied();
+            return res.json(await mutateLearning(authority, parsed));
+          }
+          default:
+            throw denied();
+        }
+      }
       if (
         crm &&
+        !maintenance &&
         !['available', 'begin', 'finish', 'admin', 'profiles', 'operation'].includes(action)
       )
         throw denied();
@@ -192,13 +274,21 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
           delegation: delegated ?? null,
           proof,
         };
-        if (action === 'classlist') {
+        if (action === 'classhistory') return res.json(await learningHistory(authority, req.body));
+        if (action === 'classversion') return res.json(await learningVersion(authority, req.body));
+        if (action === 'classresolve')
+          return res.json(await resolveLearningIntent(authority, req.body));
+        if (action === 'classlist' || action === 'classtrash') {
           const input = activityInput.extend({ after: learningId.optional() }).parse(req.body);
-          return res.json(await listLearning(authority, { ...input, deleted: false }));
+          return res.json(
+            await listLearning(authority, { ...input, deleted: action === 'classtrash' }),
+          );
         }
         if (action === 'classdetail') {
-          const { activity, id } = activityInput.extend({ id: learningId }).parse(req.body);
-          return res.json(await readLearningDraft(authority, activity, id));
+          const { activity, id, comparing } = activityInput
+            .extend({ id: learningId, comparing: z.boolean().optional() })
+            .parse(req.body);
+          return res.json(await readLearningDraft(authority, activity, id, comparing));
         }
         if (action === 'classreceipt') {
           const { activity, operation } = activityInput
@@ -207,6 +297,15 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
           const receipt = await resolveLearning(authority, activity, operation);
           return res.json(receipt?.[0] ?? null);
         }
+        if (req.get('x-oberon-learning') !== '2') return res.sendStatus(412);
+        if (action === 'classregister' || action === 'classcancel')
+          return res.json(
+            await resolveLearningIntent(
+              authority,
+              req.body,
+              action === 'classregister' ? 'register' : 'cancel',
+            ),
+          );
         const input = learningRequest.parse(req.body);
         if (action !== 'class' + input.mutation.kind) throw denied();
         return res.json(await mutateLearning(authority, input));
@@ -248,7 +347,12 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
         }
         return res.json({ ok: true });
       }
-      if (['login', 'begin', 'finish'].includes(action) && !personal && !actor && !browser) {
+      if (
+        ['login', 'begin', 'finish', 'learningverify', 'learningfinish'].includes(action) &&
+        !personal &&
+        !actor &&
+        !browser
+      ) {
         const contexts = cookieContexts(req, prefix);
         if (contexts.length >= 6) {
           return res.status(429).json({
@@ -257,7 +361,7 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
           });
         }
       }
-      await atomic(async () => undefined);
+      if (!maintenance) await atomic(async () => undefined);
       switch (action) {
         case 'available':
           return res.json({ available: true });
@@ -303,6 +407,7 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
           res.clearCookie(personalCookie, options);
           if (cookie(req, resumeCookie)) res.clearCookie(resumeCookie, options);
           return res.json({ ok: true });
+        case 'learningverify':
         case 'begin': {
           const input = z
             .strictObject({
@@ -311,6 +416,7 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
               recovery: z.array(z.uuid()).max(8).optional(),
             })
             .parse(req.body);
+          if (maintenance && input.kind !== 'verify') throw denied();
           const binding = browser || secret();
           const result = await begin(
             ceremony,
@@ -319,11 +425,13 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
             binding,
             crm,
             input.recovery,
+            maintenance ? actor : undefined,
           );
           if ('challenge' in result)
             res.cookie(browserCookie, binding, { ...options, maxAge: 120000 });
           return res.json(result);
         }
+        case 'learningfinish':
         case 'finish': {
           if (!browser) throw denied();
           const input = z
@@ -334,6 +442,7 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
               operation: z.uuid().optional(),
             })
             .parse(req.body);
+          if (maintenance && input.kind !== 'verify') throw denied();
           const result = await finish(
             ceremony,
             input.kind,
@@ -343,10 +452,20 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
             input.response,
             crm,
             input.operation,
+            maintenance,
           );
           if (result.token) {
+            const validity =
+              maintenance && crm
+                ? await learningVerification({
+                    kind: 'admin',
+                    token: result.token,
+                    proof: result.proof!,
+                    crm,
+                  })
+                : {};
             res.cookie(ownerCookie, result.token, { ...options, maxAge: 3600000 });
-            return res.json({ proof: result.proof });
+            return res.json({ proof: result.proof, ...validity });
           }
           return res.json({ registered: true });
         }

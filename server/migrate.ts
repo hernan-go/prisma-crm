@@ -36,6 +36,18 @@ export async function migrate(through?: string, directory = resolve('server/migr
       if (name === '025.sql')
         await inspectPaymentSchema(c, (found as RowDataPacket[]).length ? 'registered' : 'before');
       if ((found as any[]).length) continue;
+      if (name === '029.sql') {
+        const [baseline] = await c.query<RowDataPacket[]>(
+          "SELECT name FROM schema_migrations WHERE name='028.sql'",
+        );
+        const [partial] = await c.query<RowDataPacket[]>(
+          "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='learning_intents'",
+        );
+        if (baseline.length !== 1 || partial.length)
+          throw Error(
+            '029.sql detenida: baseline 028 ausente o esquema parcial. Revisá el inventario.',
+          );
+      }
       if (name === '028.sql') {
         const [baseline] = await c.query<RowDataPacket[]>(
           "SELECT name FROM schema_migrations WHERE name='027.sql'",

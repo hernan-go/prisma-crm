@@ -1,0 +1,21 @@
+CREATE TABLE learning_intents (
+ operation_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ actor_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ effective_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ delegation_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+ authority_kind ENUM('admin','facilitator') NOT NULL,
+ activity_scope JSON NOT NULL,
+ owner_hash BINARY(32) NOT NULL,
+ context_hash BINARY(32) NOT NULL,
+ request_hash BINARY(32) NOT NULL,
+ state ENUM('PENDING','COMMITTED','CANCELLED') NOT NULL DEFAULT 'PENDING',
+ receipt_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL UNIQUE,
+ created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ terminal_at TIMESTAMP(3) NULL,
+ FOREIGN KEY(actor_id) REFERENCES identity_users(id),
+ FOREIGN KEY(effective_id) REFERENCES identity_users(id),
+ FOREIGN KEY(receipt_id) REFERENCES learning_operations(operation_id),
+ CHECK(JSON_TYPE(activity_scope)='ARRAY' AND JSON_LENGTH(activity_scope) BETWEEN 1 AND 20),
+ CHECK((state='PENDING' AND terminal_at IS NULL) OR (state IN ('COMMITTED','CANCELLED') AND terminal_at IS NOT NULL)),
+ CHECK((state='COMMITTED' AND receipt_id IS NOT NULL AND receipt_id=operation_id) OR (state IN ('PENDING','CANCELLED') AND receipt_id IS NULL))
+) ENGINE=InnoDB;

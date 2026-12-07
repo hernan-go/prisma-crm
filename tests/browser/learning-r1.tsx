@@ -97,8 +97,12 @@ function mockRequest(action: string, body: Record<string, unknown>, headers: Hea
       return Response.json([{ ...row, title: draft.title }]);
     case 'classdetail':
       return Response.json({ ...row, draft });
-    case 'classreceipt':
-      return Response.json(null);
+    case 'classregister':
+      return Response.json({ state: 'pending', executable: true });
+    case 'classcancel':
+      return Response.json({ state: 'cancelled' });
+    case 'classresolve':
+      return Response.json({ state: 'unknown' });
     case 'classsave': {
       saves++;
       if (saveMode === 'uncertain') throw Error('synthetic timeout');

@@ -1,3 +1,4 @@
+import { LearningMaintenance } from './LearningMaintenance';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { learningContent } from '../../shared/learning';
 import { protectTransition } from './updates';
@@ -19,6 +20,8 @@ export default function LearningClasses({
   guard: RefObject<(() => boolean) | null>;
   blocked: boolean;
 }) {
+  const [maintenance, manage] = useState(false);
+  const maintenanceGuard = useRef<(() => boolean) | null>(null);
   const [items, setItems] = useState<Item[]>([]),
     [after, cursor] = useState<string>(),
     [more, next] = useState(false),
@@ -82,6 +85,7 @@ export default function LearningClasses({
   }, [activity, after, cycle, session, send, denied]);
   useEffect(() => {
     guard.current = () => {
+      if (maintenanceGuard.current && !maintenanceGuard.current()) return false;
       if (!current.current?.protected) return true;
       if (current.current.busy || current.current.pending) {
         notice('Esperá la confirmación o consultá el recibo antes de salir.');
@@ -158,7 +162,9 @@ export default function LearningClasses({
   async function compareRemote() {
     if (!session?.row) return;
     try {
-      const value = detail.parse(await send('classdetail', { activity, id: session.row.id }));
+      const value = detail.parse(
+        await send('classdetail', { activity, id: session.row.id, comparing: true }),
+      );
       if (current.current === session) compare(value);
     } catch (err) {
       if (current.current !== session) return;
@@ -166,14 +172,43 @@ export default function LearningClasses({
         end();
         deny(true);
       }
-      notice('No se pudo consultar la revisión vigente.');
+      notice(
+        statusOf(err) === 409
+          ? 'La clase está en la papelera. Conservá tu edición y volvé a comparar después de restaurarla.'
+          : 'No se pudo consultar la revisión vigente.',
+      );
     }
   }
   if (denied || session?.denied)
     return <p role="alert">El acceso a las clases ya no está disponible.</p>;
+  if (maintenance)
+    return (
+      <fieldset disabled={blocked}>
+        <button
+          onClick={() => {
+            if (maintenanceGuard.current?.() !== false) {
+              manage(false);
+              cursor(undefined);
+              reload((n) => n + 1);
+            }
+          }}
+        >
+          Volver a clases
+        </button>
+        <LearningMaintenance
+          activity={activity}
+          send={send}
+          guard={maintenanceGuard}
+          revoked={() => deny(true)}
+        />
+      </fieldset>
+    );
   if (!session || !draft)
     return (
       <section className="fac-card learning">
+        <button disabled={loading || blocked} onClick={() => manage(true)}>
+          Historial y papelera
+        </button>
         <button disabled={loading || blocked} onClick={() => void open()}>
           Crear clase
         </button>
@@ -336,6 +371,32 @@ export default function LearningClasses({
         >
           Consultar recibo y completar operación
         </button>
+      )}
+      {session.pending && (
+        <>
+          <p>Operación {session.pending.operation}</p>
+          <button
+            disabled={blocked || !online || session.busy}
+            onClick={() => void session.run('register')}
+          >
+            Recuperar registro sin ejecutar
+          </button>
+          <button
+            disabled={blocked || !online || session.busy}
+            onClick={() => {
+              if (window.confirm('¿Cancelar definitivamente esta intención si sigue pendiente?'))
+                void session.run('cancel');
+            }}
+          >
+            Cancelar intención
+          </button>
+          <button
+            disabled={blocked || !online || session.busy}
+            onClick={() => void session.run('verify')}
+          >
+            Verificar si la intención todavía puede aplicarse
+          </button>
+        </>
       )}
       {session.conflict && (
         <button disabled={blocked || !online} onClick={() => void compareRemote()}>

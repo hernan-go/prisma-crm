@@ -1,6 +1,6 @@
 # OBERON-SYSTEM — Arquitectura
 
-PWA-6C.1-R1 integra fundamentos educativos por actividad. PWA-6C.2 conecta localmente la autoría mediante un router acotado al portal, un editor diferido y el contrato v1 independiente de Tiptap. [Informe de autoría](iterations/2026-12-pwa-6c2-educational-authoring.md).
+PWA-6C.3-R1 extiende localmente el servicio educativo con mantenimiento CRM reforzado y contrato de escritura v2. La migración 029 vincula la intención previa al recibo existente y serializa cancelación y ejecución. [Informe de administración](iterations/2026-12-pwa-6c3-educational-administration.md).
 
 Un Express y una DB sirven CRM en oberon.com.ar y el portal común en app.oberon.com.ar, manteniendo /app/. [Decisión y evidencia F2](iterations/2026-12-pwa-6b3-f2.md)
 

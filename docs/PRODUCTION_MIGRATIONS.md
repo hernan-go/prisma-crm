@@ -1,5 +1,15 @@
 # OBERON-SYSTEM — Migraciones productivas
 
+## 029 · Intenciones educativas de PWA-6C.3-R1
+
+Aditiva, ensayada sólo en MySQL descartable. Pendiente de autorización y aplicación manual por el propietario. Mantener el corte de escrituras educativas, drenar solicitudes y retirar todos los escritores anteriores antes de admitir tráfico v2.
+
+1. Acreditar destino, respaldo recuperable, exclusividad, 028 registrada y esquema íntegro, incluidas claves y collations de identity_users y learning_operations. Verificar ausencia de 029 en schema_migrations y de learning_intents. Ante discrepancia detenerse.
+2. Aplicar exclusivamente el DDL revisado de server/migrations/029.sql según el procedimiento manual. Contrastar SHOW CREATE TABLE, InnoDB, PK por UUID, tres FK, unicidad del recibo, tres CHECK, fechas, estado inicial y tabla vacía antes del tráfico. Verificar registro único de 029.sql y conservar evidencia.
+3. El DDL puede confirmar antes del registro. Si hay estado parcial, mantener el corte, inventariar esquema y diario y conciliar con el DDL aprobado antes de decidir reparación manual o restauración del respaldo. Evitar repetir DDL o marcar éxito a ciegas. En rollback preservar intenciones y recibos. Mantener bloqueadas las escrituras mientras exista código capaz de omitir el registro.
+
+## Antecedentes
+
 028 corresponde a PWA-6C.1 y está implementada y ensayada exclusivamente en MySQL descartable. Agrega cuatro tablas educativas, FK de publicación y dos triggers de inmutabilidad. Requiere 027 registrada y ausencia de esquema parcial. Su aplicación productiva queda pendiente de revisión y autorización. [Diseño y recuperación de DDL parcial](iterations/2026-12-pwa-6c1-educational-foundation.md#persistencia-e-invariantes).
 
 La 026 de PWA-6A se probó exclusivamente en laboratorios descartables. El propietario acreditó su aplicación y registro en SG-2027 antes del despliegue de PWA-6B.2. [Informe local](iterations/2026-12-pwa-6a-facilitator-auth.md)

@@ -1,6 +1,6 @@
 # PWA-6C.2 — Autoría educativa
 
-Implementación local sobre `76fb5cd4171276a19ccf819caeccbc975477081d`. 6C.1-R1 quedó integrada en ese SHA, con CI candidata #152 y CI de main #153 aprobadas. 6C.2 queda pendiente de revisión independiente, integración y aceptación integral. El último despliegue acreditado es F3. La migración 028 y la activación educativa siguen pendientes.
+R1 revisada e integrada por fast-forward en `dc4c2694d294578c7f70c70b605cbd50eded6b27` sobre `76fb5cd`. Aprobaron 13/13 tanto la [CI candidata #154](https://github.com/hernan-go/prisma-crm/actions/runs/47774034714) como la [CI integrada #155](https://github.com/hernan-go/prisma-crm/actions/runs/47776110234). Quedan pendientes la aceptación integral, la migración 028 y la activación. Último despliegue acreditado en F3.
 
 ## Experiencia y contratos
 
@@ -24,11 +24,11 @@ Cada intención conserva UUID, carga y revisión. Guardar y autoguardar comparte
 
 ## Revisión y continuidad
 
-La revisión independiente debe prestar atención a los límites de las dos representaciones, las transiciones de autoridad y el tratamiento de una escritura incierta. PWA-6C.3 conserva moderación, historial paginado, papelera, recuperación administrativa, conciliación entre sesiones y verificación del flujo reforzado desde CRM con portal cerrado. La aceptación operativa de 6C sigue pendiente.
+La revisión independiente de R1 cerró favorablemente con observaciones sobre la conciliación de escrituras inciertas. PWA-6C.3 conserva moderación, historial paginado, papelera, recuperación administrativa, conciliación entre sesiones y verificación del flujo reforzado desde CRM con portal cerrado. La aceptación operativa de 6C sigue pendiente.
 
 ## Revisión focalizada PWA-6C.2-R1
 
-Estado local: implementado y probado para revisión independiente. Baseline integrado `76fb5cd4171276a19ccf819caeccbc975477081d`. Se conserva la evidencia histórica anterior.
+Evidencia local previa a la integración de R1. Baseline `76fb5cd4171276a19ccf819caeccbc975477081d`. Se conserva la evidencia histórica anterior.
 
 | Hallazgo | Causa y corrección | Evidencia local |
 | --- | --- | --- |

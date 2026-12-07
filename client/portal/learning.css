@@ -1,3 +1,12 @@
+.learning-maintenance {
+  overflow-wrap: anywhere;
+}
+.learning-maintenance li {
+  margin-block: 0.75rem;
+}
+.learning-maintenance button {
+  margin: 0.25rem;
+}
 .learning {
   display: grid;
   gap: 1rem;

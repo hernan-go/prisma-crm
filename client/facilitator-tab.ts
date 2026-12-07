@@ -1,4 +1,4 @@
-const tabs = new Map<boolean, Promise<string>>();
+const tabs = new Map<boolean | 'learning', Promise<string>>();
 export const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const lease = (fingerprint: string) => 'oberon:facilitator:tab:' + fingerprint;
@@ -24,8 +24,10 @@ export async function reclaimTabs(
   );
 }
 
-export function claimTab(administration: boolean) {
-  const key = 'oberon:facilitator:' + (administration ? 'crm' : 'portal');
+export function claimTab(administration: boolean | 'learning') {
+  const key =
+    'oberon:facilitator:' +
+    (administration === 'learning' ? 'learning' : administration ? 'crm' : 'portal');
   let pending = tabs.get(administration);
   if (!pending) {
     pending = new Promise<string>((resolve, reject) => {
