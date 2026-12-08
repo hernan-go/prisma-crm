@@ -36,6 +36,26 @@ export async function migrate(through?: string, directory = resolve('server/migr
       if (name === '025.sql')
         await inspectPaymentSchema(c, (found as RowDataPacket[]).length ? 'registered' : 'before');
       if ((found as any[]).length) continue;
+      if (name === '031.sql') {
+        const [baseline] = await c.query<RowDataPacket[]>(
+          "SELECT name FROM schema_migrations WHERE name='030.sql'",
+        );
+        const [partial] = await c.query<RowDataPacket[]>(
+          "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='learning_backup_months'",
+        );
+        if (baseline.length !== 1 || partial.length)
+          throw Error('031.sql detenida: baseline 030 ausente o esquema parcial.');
+      }
+      if (name === '030.sql') {
+        const [baseline] = await c.query<RowDataPacket[]>(
+          "SELECT name FROM schema_migrations WHERE name='029.sql'",
+        );
+        const [partial] = await c.query<RowDataPacket[]>(
+          "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('learning_drive_folders','learning_pdfs')",
+        );
+        if (baseline.length !== 1 || partial.length)
+          throw Error('030.sql detenida: baseline 029 ausente o esquema parcial.');
+      }
       if (name === '029.sql') {
         const [baseline] = await c.query<RowDataPacket[]>(
           "SELECT name FROM schema_migrations WHERE name='028.sql'",

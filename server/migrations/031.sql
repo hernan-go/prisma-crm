@@ -1,0 +1,5 @@
+CREATE TABLE learning_backup_months (
+  backup_month CHAR(7) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  drive_id VARCHAR(160) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+  reserved_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB;

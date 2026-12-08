@@ -21,6 +21,7 @@
     "import:preview": "tsx scripts/import-preview.ts",
     "format": "prettier --write .",
     "auth:configure": "tsx scripts/configure-auth.ts",
+    "learning:backup-monthly": "tsx server/learning-backup-monthly.ts",
     "qa:cleanup": "tsx scripts/qa-cleanup.ts"
   },
   "dependencies": {
@@ -39,6 +40,7 @@
     "@tiptap/extension-text": "3.35.1",
     "@tiptap/extension-underline": "3.35.1",
     "@tiptap/extensions": "3.35.1",
+    "archiver": "5.3.2",
     "cors": "^2.8.5",
     "decimal.js": "^10.6.0",
     "dotenv": "^17.2.2",

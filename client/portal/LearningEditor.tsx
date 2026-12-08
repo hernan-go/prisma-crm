@@ -1,4 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  Bold as BoldIcon,
+  Italic as ItalicIcon,
+  Underline as UnderlineIcon,
+  List,
+  ListOrdered,
+  Link2,
+  Unlink2,
+  Undo2,
+  Redo2,
+} from 'lucide-react';
 import { Editor } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import Text from '@tiptap/extension-text';
@@ -49,6 +60,11 @@ export default function LearningEditor({
   const update = useRef(change);
   update.current = change;
   const [editor, setEditor] = useState<Editor>();
+  const [, refresh] = useState(0);
+  const linkDialog = useRef<HTMLDialogElement>(null);
+  const linkTrigger = useRef<HTMLButtonElement>(null);
+  const [href, setHref] = useState('');
+  const [linkError, setLinkError] = useState('');
   const [message, notice] = useState('');
   const [plain, setPlain] = useState<string>();
   useEffect(() => {
@@ -126,6 +142,7 @@ export default function LearningEditor({
           return true;
         },
       },
+      onTransaction: () => refresh((revision) => revision + 1),
       onUpdate: ({ editor: e }) => update.current(fromEditor(e.getJSON())),
     });
     setEditor(instance);
@@ -135,44 +152,127 @@ export default function LearningEditor({
   return (
     <section aria-label="Editor visual">
       <div className="learning-tools" role="group" aria-label="Formato">
-        {(
-          [
-            ['Párrafo', () => chain()?.setParagraph().run()],
-            ...[1, 2, 3].map(
-              (level) =>
-                [
-                  'H' + level,
-                  () =>
-                    chain()
-                      ?.setHeading({ level: level as 1 | 2 | 3 })
-                      .run(),
-                ] as const,
-            ),
-            ['Negrita', () => chain()?.toggleBold().run()],
-            ['Cursiva', () => chain()?.toggleItalic().run()],
-            ['Subrayado', () => chain()?.toggleUnderline().run()],
-            ['Viñetas', () => chain()?.toggleBulletList().run()],
-            ['Numeración', () => chain()?.toggleOrderedList().run()],
+        <label>
+          Formato de párrafo
+          <select
+            disabled={!editor}
+            value={
+              editor?.isActive('heading', { level: 1 })
+                ? 'title'
+                : editor?.isActive('heading', { level: 2 })
+                  ? 'subtitle'
+                  : editor?.isActive('heading', { level: 3 })
+                    ? 'historical'
+                    : 'paragraph'
+            }
+            onChange={(e) => {
+              const format = e.target.value;
+              if (format === 'title' || format === 'subtitle')
+                chain()
+                  ?.setHeading({ level: format === 'title' ? 1 : 2 })
+                  .run();
+              if (format === 'paragraph') chain()?.setParagraph().run();
+            }}
+          >
+            <option value="paragraph">Párrafo</option>
+            <option value="title">Título</option>
+            <option value="subtitle">Subtítulo</option>
+            {editor?.isActive('heading', { level: 3 }) && (
+              <option value="historical" disabled>
+                Encabezado histórico
+              </option>
+            )}
+          </select>
+        </label>
+        <div className="learning-tool-buttons">
+          {(
             [
-              'Enlace',
-              () => {
-                const href = window.prompt('Enlace HTTPS para el texto seleccionado');
-                if (href === null) return;
-                if (learningUrl.safeParse(href).success) chain()?.setLink({ href }).run();
-                else notice('Ingresá una dirección HTTPS válida.');
-              },
-            ],
-            ['Quitar enlace', () => chain()?.unsetLink().run()],
-            ['Deshacer', () => chain()?.undo().run()],
-            ['Rehacer', () => chain()?.redo().run()],
-          ] as const
-        ).map(([label, run]) => (
-          <button key={label} type="button" onClick={() => run()}>
-            {label}
+              ['Negrita', BoldIcon, 'bold', () => chain()?.toggleBold().run()],
+              ['Cursiva', ItalicIcon, 'italic', () => chain()?.toggleItalic().run()],
+              ['Subrayado', UnderlineIcon, 'underline', () => chain()?.toggleUnderline().run()],
+              ['Viñetas', List, 'bulletList', () => chain()?.toggleBulletList().run()],
+              ['Numeración', ListOrdered, 'orderedList', () => chain()?.toggleOrderedList().run()],
+              [
+                'Quitar enlace',
+                Unlink2,
+                null,
+                () => chain()?.extendMarkRange('link').unsetLink().run(),
+              ],
+              ['Deshacer', Undo2, null, () => chain()?.undo().run()],
+              ['Rehacer', Redo2, null, () => chain()?.redo().run()],
+            ] as const
+          ).map(([label, Icon, mark, run]) => (
+            <button
+              key={label}
+              type="button"
+              disabled={!editor}
+              aria-label={label}
+              title={label}
+              aria-pressed={mark === null ? undefined : (editor?.isActive(mark) ?? false)}
+              onClick={run}
+            >
+              <Icon size={20} aria-hidden="true" />
+            </button>
+          ))}
+          <button
+            ref={linkTrigger}
+            type="button"
+            disabled={!editor}
+            aria-label="Enlace"
+            title="Enlace"
+            aria-pressed={editor?.isActive('link') ?? false}
+            onClick={() => {
+              setHref(String(editor?.getAttributes('link').href ?? ''));
+              setLinkError('');
+              linkDialog.current?.showModal();
+            }}
+          >
+            <Link2 size={20} aria-hidden="true" />
           </button>
-        ))}
+        </div>
       </div>
       <div ref={host} />
+      <dialog
+        ref={linkDialog}
+        className="learning-link-dialog"
+        aria-label="Enlace de la clase"
+        onClose={() => linkTrigger.current?.focus()}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const result = learningUrl.safeParse(href.trim());
+            if (!result.success) {
+              setLinkError('Ingresá una dirección HTTPS válida.');
+              return;
+            }
+            linkDialog.current?.close();
+            chain()?.extendMarkRange('link').setLink({ href: result.data }).run();
+          }}
+        >
+          <label>
+            Dirección HTTPS
+            <input
+              autoFocus
+              value={href}
+              inputMode="url"
+              required
+              maxLength={2048}
+              onChange={(e) => {
+                setHref(e.target.value);
+                setLinkError('');
+              }}
+            />
+          </label>
+          {linkError && <p role="alert">{linkError}</p>}
+          <div className="learning-tool-buttons">
+            <button type="submit">Aplicar enlace</button>
+            <button type="button" onClick={() => linkDialog.current?.close()}>
+              Cancelar
+            </button>
+          </div>
+        </form>
+      </dialog>
       {message && <p role="status">{message}</p>}
       {plain !== undefined && (
         <button

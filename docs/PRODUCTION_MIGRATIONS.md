@@ -1,5 +1,17 @@
 # OBERON-SYSTEM — Migraciones productivas
 
+## Orden de liberación educativa
+
+Acreditar 027 en el destino y revisar el diario. Aplicar y verificar 028, 029, 030 y 031 en ese orden, con autorización independiente, respaldo recuperable y corte de escrituras. Desplegar el código compatible sólo tras verificar el esquema. La configuración privada de Drive, el destino de respaldo y las banderas educativas se habilitan en sus etapas autorizadas. El CLI mensual queda preparado para el programador existente. Cada DDL tiene verificación de baseline y de esquema parcial.
+
+## 031 · Registro mensual del respaldo educativo
+
+Aditiva. Requiere 030 registrada y ausencia de `learning_backup_months`. Su clave de mes reserva un único ID de Drive, incluso ante reintentos con resultado incierto. Preservar el registro y los ZIP previos al revertir. Aplicación productiva pendiente.
+
+## 030 · Materiales PDF de PWA-6C-UX
+
+Aditiva. Requiere 029 registrada y ausencia de `learning_drive_folders` y `learning_pdfs`. El migrador se detiene si encuentra un esquema parcial. Si falla entre ambos DDL, verificar las tablas y el diario antes de una reparación manual autorizada. El código anterior admite el esquema ampliado. Una vez que haya borradores o versiones con `pdfId`, volver a un lector anterior impediría leer ese contenido. Preservar las tablas y los archivos y evaluar compatibilidad antes de revertir. Aplicación productiva pendiente.
+
 ## 029 · Intenciones educativas de PWA-6C.3-R1
 
 Aditiva, ensayada sólo en MySQL descartable. Pendiente de autorización y aplicación manual por el propietario. Mantener el corte de escrituras educativas, drenar solicitudes y retirar todos los escritores anteriores antes de admitir tráfico v2.

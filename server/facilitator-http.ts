@@ -8,6 +8,7 @@ import { relyingParty } from './facilitator-policy.js';
 import {
   atomic,
   facilitatorContext,
+  crmBinding,
   audit,
   denied,
   digest,
@@ -41,6 +42,8 @@ import {
   readLearningDraft,
   resolveLearning,
 } from './learning.js';
+import { sendLearningBackup } from './learning-backup-http.js';
+import { beginLearningPdf, confirmLearningPdf, readLearningPdf } from './learning-materials.js';
 import { learningId, learningRequest } from '../shared/learning.js';
 const classActions = [
   'classlist',
@@ -59,6 +62,9 @@ const classActions = [
   'classdelete',
   'classrestore',
   'classcheckpoint',
+  'classupload',
+  'classfinish',
+  'classdownload',
 ];
 const activityInput = z.strictObject({ activity: z.number().int().positive() });
 export function configuredRP() {
@@ -227,6 +233,27 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
           case 'register':
           case 'cancel':
             return res.json(await resolveLearningIntent(authority, input, command));
+          case 'download': {
+            const file = await readLearningPdf(authority, input);
+            return res.attachment(file.filename).type('application/pdf').send(file.bytes);
+          }
+          case 'backup':
+            if (input !== null) throw denied();
+            return sendLearningBackup(authority, res);
+          case 'identity':
+            return res.json(
+              await atomic(async (db) => {
+                await crmBinding(db, crm, crm.owner);
+                await owner(db, crm.owner);
+                const [identity] = await query<{ display_name: string }>(
+                  'SELECT display_name FROM identity_users WHERE id=?',
+                  [crm.owner],
+                  db,
+                );
+                if (!identity) throw denied();
+                return { id: crm.owner, name: identity.display_name };
+              }, false),
+            );
           case 'check':
             return res.json(await learningVerification(authority));
           case 'list':
@@ -298,6 +325,14 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
           return res.json(receipt?.[0] ?? null);
         }
         if (req.get('x-oberon-learning') !== '2') return res.sendStatus(412);
+        if (action === 'classupload')
+          return res.json(await beginLearningPdf(authority, req.body, req.get('origin')!));
+        if (action === 'classfinish')
+          return res.json(await confirmLearningPdf(authority, req.body));
+        if (action === 'classdownload') {
+          const file = await readLearningPdf(authority, req.body);
+          return res.attachment(file.filename).type('application/pdf').send(file.bytes);
+        }
         if (action === 'classregister' || action === 'classcancel')
           return res.json(
             await resolveLearningIntent(
@@ -409,19 +444,24 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
           return res.json({ ok: true });
         case 'learningverify':
         case 'begin': {
+          const payload =
+            maintenance && crm?.kind === 'identity' && req.body?.value === undefined
+              ? { ...req.body, value: crm.owner }
+              : req.body;
           const input = z
             .strictObject({
               kind: z.enum(['register', 'verify']),
               value: z.string().min(1).max(128),
               recovery: z.array(z.uuid()).max(8).optional(),
             })
-            .parse(req.body);
-          if (maintenance && input.kind !== 'verify') throw denied();
+            .parse(payload);
+          if (maintenance && (input.kind !== 'verify' || input.value !== crm?.owner))
+            throw denied();
           const binding = browser || secret();
           const result = await begin(
             ceremony,
             input.kind,
-            input.value,
+            maintenance && crm?.kind === 'identity' ? crm.owner : input.value,
             binding,
             crm,
             input.recovery,
@@ -465,7 +505,11 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
                   })
                 : {};
             res.cookie(ownerCookie, result.token, { ...options, maxAge: 3600000 });
-            return res.json({ proof: result.proof, ...validity });
+            return res.json({
+              proof: result.proof,
+              ...validity,
+              ...(maintenance ? { owner: crm?.owner } : {}),
+            });
           }
           return res.json({ registered: true });
         }

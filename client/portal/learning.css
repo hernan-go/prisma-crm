@@ -69,3 +69,149 @@
 .learning .tiptap ol {
   list-style: decimal;
 }
+
+.learning .learning-tools {
+  display: grid;
+}
+.learning-tools select {
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  font: inherit;
+}
+.learning-tool-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.learning .learning-tool-buttons button {
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  display: inline-grid;
+  place-items: center;
+}
+.learning-tools button[aria-pressed='true'] {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+.learning-link-dialog {
+  box-sizing: border-box;
+  inline-size: min(28rem, calc(100% - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  padding: 1rem;
+  border-radius: 0.65rem;
+}
+.learning-link-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.learning-link-dialog form {
+  display: grid;
+  gap: 0.75rem;
+}
+.learning :is(.tiptap, .learning-preview) h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.learning :is(.tiptap, .learning-preview) h2 {
+  font-size: 1.125rem;
+}
+.learning :is(.tiptap, .learning-preview) p {
+  font-size: 1rem;
+}
+
+.learning-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.learning-confirm button,
+.learning-maintenance button {
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  white-space: normal;
+}
+.learning-confirm {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 1rem;
+  background: var(--card, #fffefa);
+  color: var(--ink, #203832);
+  border: 1px solid var(--border, currentColor);
+  border-radius: 0.65rem;
+  box-sizing: border-box;
+  inline-size: min(30rem, calc(100% - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.learning-confirm::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.learning-confirm .learning-actions {
+  margin-block-start: 1rem;
+}
+.learning-confirm :focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+.learning-maintenance .learning-records {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.learning-maintenance .learning-record {
+  display: grid;
+  gap: 0.65rem;
+  min-inline-size: 0;
+  border: 1px solid var(--border, currentColor);
+  border-radius: 0.65rem;
+  padding: 0.75rem;
+  margin: 0;
+}
+.learning-record :is(h4, p) {
+  margin: 0;
+}
+.learning-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.learning-states span {
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  padding: 0.15rem 0.55rem;
+}
+.learning-maintenance .learning-selection {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-block-size: 2.75rem;
+  cursor: pointer;
+}
+.learning-selection input[type='checkbox'] {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  flex: none;
+}
+.learning-maintenance [aria-pressed='true'] {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+.learning-maintenance button.danger,
+.learning-confirm button.danger {
+  border: 2px solid currentColor;
+}
+
+.learning-material {
+  display: grid;
+  gap: 0.65rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.learning-material button,
+.learning-material input[type='file'] {
+  min-block-size: 2.75rem;
+}

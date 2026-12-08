@@ -37,9 +37,14 @@ export function createApp(
     helmet({
       referrerPolicy: { policy: 'same-origin' },
       contentSecurityPolicy: {
-        directives: binding?.loginEnabled
-          ? { formAction: ["'self'", 'https://accounts.google.com'] }
-          : {},
+        directives: {
+          ...(binding?.loginEnabled
+            ? { formAction: ["'self'", 'https://accounts.google.com'] }
+            : {}),
+          ...(process.env.LEARNING_DRIVE_ENABLED === 'true'
+            ? { connectSrc: ["'self'", 'https://www.googleapis.com'] }
+            : {}),
+        },
       },
     }),
   );

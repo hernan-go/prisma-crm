@@ -1,28 +1,43 @@
+import './learning-admin.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { z } from 'zod';
 import { facilitatorRequest } from './FacilitatorAccess';
 import { LearningMaintenance } from './portal/LearningMaintenance';
+import { LearningBackup } from './LearningBackup';
 import { statusOf } from './portal/learning-session';
 export function LearningAdmin({ protection }: { protection?: (active: boolean) => void }) {
-  const [user, setUser] = useState(''),
+  const [identity, setIdentity] = useState<{ id: string; name: string }>(),
     [session, setSession] = useState<{ proof: string; expiresAt: number }>(),
     [message, notice] = useState(''),
     [busy, wait] = useState(false),
     [paused, pause] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
   const [operating, setOperating] = useState(false);
+  const [attempt, retry] = useState(0);
   const generation = useRef(0);
   const renewing = useRef(false),
     alive = useRef(true);
   useEffect(() => {
     alive.current = true;
+    let active = true;
+    facilitatorRequest(true, 'learningadmin', { command: 'identity', input: null })
+      .then((value) => {
+        const current = z.object({ id: z.uuid(), name: z.string() }).parse(value);
+        if (active) setIdentity(current);
+      })
+      .catch(() => {
+        if (active) notice('No se pudo acreditar la identidad administrativa.');
+      });
     return () => {
+      active = false;
       alive.current = false;
     };
-  }, []);
+  }, [attempt]);
   const revoke = useCallback(() => {
     setSession(undefined);
     setOperating(false);
+    setBackupBusy(false);
     pause(false);
     notice('Verificá nuevamente tu identidad para continuar.');
   }, []);
@@ -56,13 +71,13 @@ export function LearningAdmin({ protection }: { protection?: (active: boolean) =
     };
   }, [session, send, revoke]);
   async function verify() {
-    if (busy || operating || renewing.current) return;
+    if (busy || operating || backupBusy || renewing.current) return;
     generation.current++;
     renewing.current = true;
     wait(true);
     notice('');
     try {
-      const input = { kind: 'verify', value: z.uuid().parse(user.trim()) };
+      const input = { kind: 'verify' };
       const optionsJSON = await facilitatorRequest<
         Parameters<typeof startAuthentication>[0]['optionsJSON']
       >(true, 'learningverify', input);
@@ -72,9 +87,14 @@ export function LearningAdmin({ protection }: { protection?: (active: boolean) =
         challenge: optionsJSON.challenge,
         response,
       });
-      const { proof, expiresAt } = z
-        .object({ proof: z.string().min(1), expiresAt: z.number() })
+      const { proof, expiresAt, owner } = z
+        .object({ proof: z.string().min(1), expiresAt: z.number(), owner: z.uuid() })
         .parse(verified);
+      if (owner !== identity?.id) {
+        revoke();
+        setIdentity(undefined);
+        return;
+      }
       if (alive.current) {
         pause(false);
         setSession({ proof, expiresAt });
@@ -90,30 +110,41 @@ export function LearningAdmin({ protection }: { protection?: (active: boolean) =
     }
   }
   return (
-    <section className="panel">
+    <section className="panel learning-admin">
       <h2>Administración educativa</h2>
-      <label>
-        UUID del Super Admin
-        <input
-          disabled={busy || !!session}
-          value={user}
-          onChange={(e) => setUser(e.target.value)}
-        />
-      </label>
-      <button
-        disabled={busy || operating || !z.uuid().safeParse(user.trim()).success}
-        onClick={() => void verify()}
-      >
+      {identity && (
+        <p>
+          Super Admin · <strong>{identity.name}</strong> <small>({identity.id})</small>
+        </p>
+      )}
+      {!identity && message && (
+        <button
+          onClick={() => {
+            notice('');
+            retry((n) => n + 1);
+          }}
+        >
+          Volver a consultar identidad
+        </button>
+      )}
+      <button disabled={busy || operating || !identity} onClick={() => void verify()}>
         {session ? 'Renovar verificación' : 'Verificar con passkey'}
       </button>
       <p role="status">{paused ? 'Acciones pausadas hasta revalidar la sesión.' : message}</p>
       {session && (
-        <fieldset disabled={paused || busy}>
+        <fieldset className="learning-admin-panel" disabled={paused || busy}>
           <LearningMaintenance
+            blocked={paused || busy || backupBusy}
             onBusy={setOperating}
             protection={protection}
             send={send}
             revoked={revoke}
+          />
+          <LearningBackup
+            proof={session.proof}
+            revoked={revoke}
+            disabled={operating}
+            onBusy={setBackupBusy}
           />
         </fieldset>
       )}

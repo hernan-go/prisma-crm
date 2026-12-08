@@ -1,7 +1,9 @@
+import { useLearningConfirmation, type LearningExitGuard } from './LearningConfirm';
 import { LearningMaintenance } from './LearningMaintenance';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { learningContent } from '../../shared/learning';
 import { protectTransition } from './updates';
+import { LearningPdfDownload, LearningPdfPicker } from './LearningPdf';
 import { LearningPreview } from './LearningPreview';
 import { detail, LearningSession, statusOf, summary, type Transport } from './learning-session';
 import { z } from 'zod';
@@ -14,12 +16,22 @@ export default function LearningClasses({
   send,
   guard,
   blocked,
+  pdfMaterials,
 }: {
   activity: number;
   send: Transport;
-  guard: RefObject<(() => boolean) | null>;
+  guard: RefObject<LearningExitGuard | null>;
   blocked: boolean;
+  pdfMaterials?: boolean;
 }) {
+  const { confirm, dialog, close: closeDialog } = useLearningConfirmation();
+  const unavailable = useRef(blocked);
+  unavailable.current = blocked;
+  useEffect(() => {
+    if (blocked) closeDialog();
+  }, [blocked, closeDialog]);
+  const uploading = useRef(false);
+  const [pdfUploading, setPdfUploading] = useState(false);
   const [maintenance, manage] = useState(false);
   const maintenanceGuard = useRef<(() => boolean) | null>(null);
   const [items, setItems] = useState<Item[]>([]),
@@ -40,6 +52,7 @@ export default function LearningClasses({
     current = useRef<LearningSession>(undefined);
   const end = useCallback(() => {
     token.current++;
+    uploading.current = false;
     current.current?.close();
     current.current = undefined;
     release.current?.();
@@ -84,19 +97,40 @@ export default function LearningClasses({
     };
   }, [activity, after, cycle, session, send, denied]);
   useEffect(() => {
-    guard.current = () => {
+    guard.current = (proceed) => {
+      if (uploading.current) {
+        notice('Esperá a que termine la transferencia del PDF.');
+        return false;
+      }
       if (maintenanceGuard.current && !maintenanceGuard.current()) return false;
       if (!current.current?.protected) return true;
       if (current.current.busy || current.current.pending) {
         notice('Esperá la confirmación o consultá el recibo antes de salir.');
         return false;
       }
-      return window.confirm(
-        '¿Descartar los cambios locales y salir? Para guardar, cancelá y elegí Guardar.',
-      );
+      const editing = current.current;
+      confirm({
+        title: 'Descartar cambios',
+        detail:
+          'Se perderán los cambios locales. Para guardarlos, volvé al editor y elegí Guardar.',
+        sensitive: true,
+        action: () => {
+          if (
+            current.current !== editing ||
+            editing.busy ||
+            editing.pending ||
+            unavailable.current
+          ) {
+            notice('Esperá la confirmación o consultá el recibo antes de salir.');
+            return;
+          }
+          proceed();
+        },
+      });
+      return false;
     };
     const warn = (event: BeforeUnloadEvent) => {
-      if (current.current?.protected) {
+      if (current.current?.protected || uploading.current) {
         event.preventDefault();
         event.returnValue = '';
       }
@@ -106,7 +140,7 @@ export default function LearningClasses({
       guard.current = null;
       window.removeEventListener('beforeunload', warn);
     };
-  }, [guard]);
+  }, [guard, confirm]);
   async function open(id?: string) {
     const generation = ++token.current;
     wait(true);
@@ -122,6 +156,7 @@ export default function LearningClasses({
       if (token.current !== generation) return;
       if (value && (value.activity !== activity || value.id !== id || value.deleted))
         throw Error('Clase inesperada.');
+      setPdfUploading(false);
       current.current = new LearningSession(activity, send, render, value);
       select(current.current);
       show(false);
@@ -151,8 +186,34 @@ export default function LearningClasses({
     const timer = setTimeout(() => void session.run('save'), 3000);
     return () => clearTimeout(timer);
   }, [draft, session, canAutosave, online, blocked]);
+  function requestBack() {
+    const proceed = () => back();
+    if (guard.current?.(proceed) !== false) proceed();
+  }
+  function confirmAction(action: 'publish' | 'withdraw' | 'cancel', title: string, detail: string) {
+    if (action === 'publish' && uploading.current) return;
+    const intent = session?.pending;
+    confirm({
+      title,
+      detail,
+      sensitive: action !== 'publish',
+      action: () => {
+        if (
+          !session ||
+          current.current !== session ||
+          unavailable.current ||
+          (action === 'publish' && uploading.current) ||
+          !navigator.onLine ||
+          session.busy ||
+          session.pending !== intent ||
+          (action !== 'cancel' && session.conflict)
+        )
+          return;
+        void session.run(action);
+      },
+    });
+  }
   function back() {
-    if (guard.current && !guard.current()) return;
     end();
     select(undefined);
     setItems([]);
@@ -196,6 +257,7 @@ export default function LearningClasses({
           Volver a clases
         </button>
         <LearningMaintenance
+          blocked={blocked}
           activity={activity}
           send={send}
           guard={maintenanceGuard}
@@ -235,9 +297,13 @@ export default function LearningClasses({
       </section>
     );
   const parsed = learningContent.safeParse(draft);
+  const classId = session.row?.id;
+  const download = (materialId: string) =>
+    send('classdownload', { activity, id: classId, materialId });
   return (
     <section className="fac-card learning">
-      <button onClick={back}>Volver a clases</button>
+      {dialog}
+      <button onClick={requestBack}>Volver a clases</button>
       <h2>{session.row ? 'Clase ' + session.row.number : 'Nueva clase'}</h2>
       <p>
         {session.row?.blocked ? 'Publicación bloqueada · ' : ''}
@@ -286,7 +352,7 @@ export default function LearningClasses({
         </Suspense>
         <h3>Materiales</h3>
         {draft.materials.map((m, i) => (
-          <div key={i}>
+          <div key={i} className="learning-material">
             <label>
               Nombre del material
               <input
@@ -301,21 +367,25 @@ export default function LearningClasses({
                 }
               />
             </label>
-            <label>
-              Enlace HTTPS
-              <input
-                type="url"
-                value={m.url}
-                onChange={(e) =>
-                  session.edit({
-                    ...draft,
-                    materials: draft.materials.map((v, j) =>
-                      j === i ? { ...v, url: e.target.value } : v,
-                    ),
-                  })
-                }
-              />
-            </label>
+            {'pdfId' in m ? (
+              <LearningPdfDownload title={m.title} download={() => download(m.pdfId)} />
+            ) : (
+              <label>
+                Enlace HTTPS
+                <input
+                  type="url"
+                  value={m.url}
+                  onChange={(e) =>
+                    session.edit({
+                      ...draft,
+                      materials: draft.materials.map((v, j) =>
+                        j === i ? { ...v, url: e.target.value } : v,
+                      ),
+                    })
+                  }
+                />
+              </label>
+            )}
             <button
               onClick={() =>
                 session.edit({ ...draft, materials: draft.materials.filter((_, j) => i !== j) })
@@ -331,14 +401,45 @@ export default function LearningClasses({
             session.edit({ ...draft, materials: [...draft.materials, { title: '', url: '' }] })
           }
         >
-          Agregar material
+          Agregar enlace HTTPS
         </button>
+        {pdfMaterials &&
+          (classId ? (
+            <LearningPdfPicker
+              key={classId}
+              target={{ activity, id: classId }}
+              send={send}
+              disabled={
+                blocked ||
+                !online ||
+                !!session.pending ||
+                session.conflict ||
+                draft.materials.length >= 50
+              }
+              onBusy={(value) => {
+                uploading.current = value;
+                setPdfUploading(value);
+              }}
+              add={(material) => {
+                if (current.current !== session || unavailable.current) return;
+                const materials = session.draft.materials;
+                if (materials.some((v) => 'pdfId' in v && v.pdfId === material.pdfId)) return;
+                if (materials.length >= 50) {
+                  notice('La clase ya tiene 50 materiales.');
+                  return;
+                }
+                session.edit({ ...session.draft, materials: [...materials, material] });
+              }}
+            />
+          ) : (
+            <p>Guardá la clase para adjuntar un PDF institucional.</p>
+          ))}
       </fieldset>
       <p>Al cerrar, podés perder los cambios posteriores al último guardado confirmado.</p>
       <button disabled={!parsed.success} aria-expanded={preview} onClick={() => show(!preview)}>
         Vista previa
       </button>
-      {preview && parsed.success && <LearningPreview value={parsed.data} />}
+      {preview && parsed.success && <LearningPreview value={parsed.data} download={download} />}
       <fieldset
         disabled={blocked || session.busy || !online || !!session.pending || session.conflict}
       >
@@ -347,18 +448,22 @@ export default function LearningClasses({
           Guardar
         </button>
         <button
-          disabled={!parsed.success || session.row?.blocked}
-          onClick={() => {
-            if (window.confirm('¿Publicar esta edición?')) void session.run('publish');
-          }}
+          disabled={pdfUploading || !parsed.success || session.row?.blocked}
+          onClick={() =>
+            confirmAction('publish', 'Publicar edición', 'La edición actual quedará publicada.')
+          }
         >
           Publicar
         </button>
         {session.row?.publishedVersion && (
           <button
-            onClick={() => {
-              if (window.confirm('¿Retirar la publicación?')) void session.run('withdraw');
-            }}
+            onClick={() =>
+              confirmAction(
+                'withdraw',
+                'Retirar publicación',
+                'La clase dejará de estar publicada. Se conserva su historial.',
+              )
+            }
           >
             Retirar publicación
           </button>
@@ -383,10 +488,13 @@ export default function LearningClasses({
           </button>
           <button
             disabled={blocked || !online || session.busy}
-            onClick={() => {
-              if (window.confirm('¿Cancelar definitivamente esta intención si sigue pendiente?'))
-                void session.run('cancel');
-            }}
+            onClick={() =>
+              confirmAction(
+                'cancel',
+                'Cancelar intención',
+                'Si sigue pendiente, ya no podrá ejecutarse. Si se confirmó, se conservará el resultado.',
+              )
+            }
           >
             Cancelar intención
           </button>
@@ -406,7 +514,7 @@ export default function LearningClasses({
       {remote && (
         <section>
           <h3>Versión del servidor · revisión {remote.revision}</h3>
-          <LearningPreview value={remote.draft} />
+          <LearningPreview value={remote.draft} download={download} />
           <button
             disabled={blocked}
             onClick={() => {

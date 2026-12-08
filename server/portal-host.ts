@@ -98,6 +98,9 @@ const portalActions = new Set([
   'classdelete',
   'classrestore',
   'classcheckpoint',
+  'classupload',
+  'classfinish',
+  'classdownload',
   'activity',
 ]);
 const entries = ['/app', '/app/', '/app/facilitadores'];

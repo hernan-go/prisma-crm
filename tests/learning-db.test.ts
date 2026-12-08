@@ -1003,6 +1003,10 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('learning isolated MySQL', 
     };
     await execute('UPDATE portal_access_state SET enabled=0 WHERE id=1');
     try {
+      expect(await (await rawAdmin('identity', null)).json()).toMatchObject({
+        id: ownerId,
+        name: 'Synthetic',
+      });
       expect((await post('learningverify', { kind: 'register', value: ownerId })).status).toBe(403);
       expect((await post('learningverify', { kind: 'verify', value: other })).status).toBe(403);
       const deniedHeaders: Record<string, string>[] = [
@@ -1021,7 +1025,9 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('learning isolated MySQL', 
       cfg.enabled = true;
       const verify = async (counter: number, value: string, credential: Buffer) => {
         const id = credential;
-        const begin = await post('learningverify', { kind: 'verify', value });
+        const identity = await rawAdmin('identity', null);
+        expect(await identity.json()).toMatchObject({ id: value });
+        const begin = await post('learningverify', { kind: 'verify' });
         expect(begin.status).toBe(200);
         const { challenge } = (await begin.json()) as { challenge: string };
         const client = Buffer.from(

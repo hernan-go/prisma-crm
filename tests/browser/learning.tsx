@@ -19,6 +19,12 @@ const items = new Map<
   }
 >();
 const send: Transport = async (action, body) => {
+  if (action === 'classupload') {
+    await new Promise<void>((resolve) =>
+      window.addEventListener('learning-qa-finish-pdf', () => resolve(), { once: true }),
+    );
+    return { pdfId: crypto.randomUUID(), title: 'PDF sintético' };
+  }
   if (action === 'classregister') return { state: 'pending', executable: true };
   if (action === 'classlist') return [...items.values()];
   if (action === 'classdetail') return items.get((body as { id: string }).id);
@@ -59,6 +65,7 @@ createRoot(document.getElementById('root')!).render(
       displayName: 'Docente de prueba',
       expiresAt: Date.now() + 600000,
       canDelegate: false,
+      pdfMaterials: true,
       activities: [{ id: 1, name: 'Taller' }],
     }}
     learning={send}

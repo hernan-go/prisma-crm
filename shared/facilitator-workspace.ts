@@ -2,6 +2,7 @@ export interface FacilitatorWorkspaceProfile {
   user: string;
   displayName: string;
   expiresAt: number;
+  pdfMaterials?: boolean;
   canDelegate: boolean;
   activities: { id: number; name: string }[];
 }

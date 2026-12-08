@@ -54,7 +54,7 @@ const decode = (value: unknown): unknown => (typeof value === 'string' ? JSON.pa
 const contentOf = (value: unknown) => learningContent.parse(decode(value));
 const encode = (value: unknown) => JSON.stringify(value);
 
-function authorized<T>(
+export function authorized<T>(
   authority: LearningAuthority,
   activity: number,
   work: (db: Connection, scope: Scope) => Promise<T>,
@@ -149,6 +149,7 @@ async function mutate(
   if (['block', 'unblock'].includes(mutation.kind) && !administrative) throw denied();
   await query('SELECT id FROM activities WHERE id=? FOR UPDATE', [scope.activity], db);
   if (mutation.kind === 'create') {
+    if (mutation.content.materials.some((m) => 'pdfId' in m)) throw denied();
     const [count] = await query<{ next: number }>(
       'SELECT COALESCE(MAX(number),0)+1 next FROM learning_classes WHERE activity_id=?',
       [scope.activity],
@@ -190,9 +191,21 @@ async function mutate(
     row.blocked,
   ]);
   switch (mutation.kind) {
-    case 'save':
+    case 'save': {
+      const ids = mutation.content.materials.flatMap((m) => ('pdfId' in m ? [m.pdfId] : []));
+      if (ids.length) {
+        const ready = await query<{ id: string }>(
+          'SELECT id FROM learning_pdfs WHERE class_id=? AND ready=1 AND id IN (' +
+            ids.map(() => '?').join(',') +
+            ')',
+          [row.id, ...ids],
+          db,
+        );
+        if (ready.length !== ids.length) throw denied();
+      }
       row.draft = mutation.content;
       break;
+    }
     case 'checkpoint':
       await snapshot(db, row);
       break;

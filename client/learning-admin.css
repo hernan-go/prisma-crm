@@ -1,0 +1,19 @@
+.learning-admin {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.learning-admin .learning-admin-panel {
+  border: 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1.25rem;
+}
+.learning-admin button {
+  min-block-size: 2.75rem;
+  white-space: normal;
+}
+.learning-admin small {
+  display: block;
+}

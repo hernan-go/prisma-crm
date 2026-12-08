@@ -1,5 +1,12 @@
+import { LearningPdfDownload } from './LearningPdf';
 import type { LearningContent } from '../../shared/learning';
-export function LearningPreview({ value }: { value: LearningContent }) {
+export function LearningPreview({
+  value,
+  download,
+}: {
+  value: LearningContent;
+  download?: (id: string) => Promise<unknown>;
+}) {
   function inline(
     parts: Extract<LearningContent['blocks'][number], { type: 'paragraph' }>['content'],
   ) {
@@ -41,9 +48,17 @@ export function LearningPreview({ value }: { value: LearningContent }) {
           <ul>
             {value.materials.map((m, i) => (
               <li key={i}>
-                <a href={m.url} target="_blank" rel="noopener noreferrer">
-                  {m.title}
-                </a>
+                {'pdfId' in m ? (
+                  download ? (
+                    <LearningPdfDownload title={m.title} download={() => download(m.pdfId)} />
+                  ) : (
+                    m.title + ' · PDF institucional'
+                  )
+                ) : (
+                  <a href={m.url} target="_blank" rel="noopener noreferrer">
+                    {m.title}
+                  </a>
+                )}
               </li>
             ))}
           </ul>

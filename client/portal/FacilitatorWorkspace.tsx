@@ -7,6 +7,8 @@ import type {
 import { WhatsAppLink } from '../WhatsAppLink';
 import './facilitator-workspace.css';
 
+import type { LearningExitGuard } from './LearningConfirm';
+import type { MouseEvent } from 'react';
 import type { Transport } from './learning-session';
 const Classes = lazy(() => import('./LearningClasses'));
 const destinations = [
@@ -55,7 +57,7 @@ export function FacilitatorWorkspace({
   menu?: ReactNode;
   notice?: ReactNode;
 }) {
-  const guard = useRef<(() => boolean) | null>(null);
+  const guard = useRef<LearningExitGuard | null>(null);
   const [page, setPage] = useState<Page>('Inicio');
   const [activity, selectActivity] = useState<number>();
   const [groupId, selectGroup] = useState<number>();
@@ -117,11 +119,39 @@ export function FacilitatorWorkspace({
     }
   }, [page]);
 
+  function guarded(proceed: () => void) {
+    if (guard.current?.(proceed) !== false) proceed();
+  }
   function navigate(destination: Page) {
-    if (destination === page || (guard.current && !guard.current())) return;
-    focusHeading.current = true;
-    setResult(undefined);
-    setPage(destination);
+    if (destination === page) {
+      drawer.current?.close();
+      return;
+    }
+    guarded(() => {
+      drawer.current?.close();
+      focusHeading.current = true;
+      setResult(undefined);
+      setPage(destination);
+    });
+  }
+  const replaying = useRef(false);
+  function guardButton(event: MouseEvent, selector = 'button') {
+    const target = (event.target as Element).closest<HTMLButtonElement>(selector);
+    if (!target || replaying.current || !guard.current) return;
+    if (
+      guard.current(() => {
+        if (!target.isConnected || target.matches(':disabled')) return;
+        replaying.current = true;
+        try {
+          target.click();
+        } finally {
+          replaying.current = false;
+        }
+      })
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
   }
 
   function toggleTheme() {
@@ -186,10 +216,12 @@ export function FacilitatorWorkspace({
                   value={activeId}
                   disabled={profile.activities.length < 2 || blocked}
                   onChange={(event) => {
-                    if (guard.current && !guard.current()) return;
-                    selectActivity(Number(event.target.value));
-                    selectGroup(undefined);
-                    setResult(undefined);
+                    const value = Number(event.target.value);
+                    guarded(() => {
+                      selectActivity(value);
+                      selectGroup(undefined);
+                      setResult(undefined);
+                    });
                   }}
                 >
                   {profile.activities.map((item) => (
@@ -218,16 +250,7 @@ export function FacilitatorWorkspace({
         {banner && (
           <div
             className="fac-delegated"
-            onClickCapture={(event) => {
-              if (
-                (event.target as Element).closest('button:not([data-renew-delegation])') &&
-                guard.current &&
-                !guard.current()
-              ) {
-                event.preventDefault();
-                event.stopPropagation();
-              }
-            }}
+            onClickCapture={(event) => guardButton(event, 'button:not([data-renew-delegation])')}
           >
             {banner}
           </div>
@@ -375,6 +398,7 @@ export function FacilitatorWorkspace({
             (activeId && Date.now() < profile.expiresAt ? (
               <Suspense fallback={<p>Cargando clases…</p>}>
                 <Classes
+                  pdfMaterials={profile.pdfMaterials}
                   key={activeId}
                   activity={activeId}
                   send={learning}
@@ -418,31 +442,13 @@ export function FacilitatorWorkspace({
               key={label}
               type="button"
               aria-current={label === page ? 'page' : undefined}
-              onClick={() => {
-                drawer.current?.close();
-                navigate(label);
-              }}
+              onClick={() => navigate(label)}
             >
               <Icon size={19} aria-hidden="true" /> {label}
             </button>
           ))}
         </nav>
-        {!blocked && (
-          <div
-            onClickCapture={(event) => {
-              if (
-                (event.target as Element).closest('button') &&
-                guard.current &&
-                !guard.current()
-              ) {
-                event.preventDefault();
-                event.stopPropagation();
-              }
-            }}
-          >
-            {menu}
-          </div>
-        )}
+        {!blocked && <div onClickCapture={(event) => guardButton(event)}>{menu}</div>}
       </dialog>
     </div>
   );

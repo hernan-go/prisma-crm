@@ -45,17 +45,24 @@ const list = z.strictObject({
   type: z.enum(['orderedList', 'bulletList']),
   items: z.array(z.array(inline).max(200)).min(1).max(200),
 });
+export const learningId = z.uuid().transform((value) => value.toLowerCase());
+export const maxLearningPdf = 10 * 1024 * 1024;
+export const learningMaterial = z.union([
+  z.strictObject({ title: z.string().trim().min(1).max(240), url: learningUrl }),
+  z.strictObject({ title: z.string().trim().min(1).max(240), pdfId: learningId }),
+]);
 export const learningContent = z
   .strictObject({
     format: z.literal(1),
     title: z.string().trim().min(1).max(240),
     description: z.string().max(4000),
     blocks: z.array(z.union([paragraph, heading, list])).max(500),
-    materials: z
-      .array(z.strictObject({ title: z.string().trim().min(1).max(240), url: learningUrl }))
-      .max(50),
+    materials: z.array(learningMaterial).max(50),
   })
   .superRefine((value, ctx) => {
+    const pdfs = value.materials.flatMap((m) => ('pdfId' in m ? [m.pdfId] : []));
+    if (new Set(pdfs).size !== pdfs.length)
+      ctx.addIssue({ code: 'custom', message: 'El PDF ya está agregado.' });
     const nodes = value.blocks.reduce(
       (n, block) =>
         n +
@@ -69,7 +76,6 @@ export const learningContent = z
       ctx.addIssue({ code: 'custom', message: 'Contenido demasiado grande.' });
   });
 export type LearningContent = z.infer<typeof learningContent>;
-export const learningId = z.uuid().transform((value) => value.toLowerCase());
 const target = { id: learningId, expectedRevision: z.number().int().positive() };
 export const learningMutation = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('create'), content: learningContent }),

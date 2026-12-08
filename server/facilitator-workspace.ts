@@ -1,3 +1,4 @@
+import { driveEnabled } from './learning-drive.js';
 import type {
   FacilitatorAgenda,
   FacilitatorWorkspaceProfile,
@@ -31,6 +32,7 @@ export function workspaceProfile(personal: string, actor: string, proof: string)
       expiresAt: proof
         ? Math.min(Number(current.expires_at), Number(current.verified_at) + 3600000)
         : Number(current.expires_at),
+      pdfMaterials: driveEnabled(),
       canDelegate: !!proof && !!(await owner(db, current.user_id)).can_delegate,
       activities: await query<{ id: number; name: string }>(
         `SELECT a.id,a.name FROM facilitator_assignments f

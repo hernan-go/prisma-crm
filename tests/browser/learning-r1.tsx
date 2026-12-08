@@ -228,41 +228,51 @@ async function validate() {
   );
   select.value = actor;
   select.dispatchEvent(new Event('change', { bubbles: true }));
-  await click('Controlar Taller');
+  await until('delegated access', () =>
+    Array.from(document.querySelectorAll('button')).find((b) =>
+      b.textContent?.startsWith('Tomar acceso PWA de '),
+    ),
+  ).then((b) => b.click());
   await until('delegation active', () => button('Renovar'));
   field = await openClass();
   setInput(field, 'Pending');
-  const oldConfirm = window.confirm;
-  window.confirm = () => false;
-  try {
-    await click('Renovar');
-    await until('renew dirty', () => renewals === 1 && !!button('Guardar'));
-    if (field !== title() || field.value !== 'Pending') throw Error('lost dirty delegation');
-    await click('Guardar');
-    await until('pending receipt', () => button('Consultar recibo y completar operación'));
-    await click('Salir del control delegado');
-    if (exits || field !== title()) throw Error('exit crossed pending write');
-    await click('Renovar');
-    await until(
-      'renew uncertain',
-      () => renewals === 2 && !!button('Consultar recibo y completar operación'),
-    );
-    if (field !== title() || field.value !== 'Pending') throw Error('lost uncertain delegation');
-    pass('004 · dos renovaciones, misma instancia y salida vetada en incertidumbre');
-    authority = 503;
-    focus();
-    await until('delegate restricted', () => field.matches(':disabled') && !button('Renovar'));
-    authority = 200;
-    await pause(120);
-    focus();
-    await until('delegate verified', () => !!button('Renovar'));
-    authority = 403;
-    focus();
-    await until('delegate revoked', () => !title());
-    pass('003 · delegación 503 → 200 → 403');
-  } finally {
-    window.confirm = oldConfirm;
-  }
+  const leave = await until('exit control', () => button('Salir del control delegado'));
+  leave.focus();
+  leave.click();
+  await until('discard dialog', () =>
+    document.querySelector<HTMLDialogElement>('dialog.learning-confirm[open]'),
+  );
+  if (document.activeElement?.textContent?.trim() !== 'Volver')
+    throw Error('discard initial focus');
+  await click('Volver');
+  await until('discard focus restored', () => document.activeElement === leave);
+  if (exits || field.value !== 'Pending') throw Error('discard cancellation lost draft');
+  pass('UX-03 · salida cancelada conserva borrador y foco');
+  await click('Renovar');
+  await until('renew dirty', () => renewals === 1 && !!button('Guardar'));
+  if (field !== title() || field.value !== 'Pending') throw Error('lost dirty delegation');
+  await click('Guardar');
+  await until('pending receipt', () => button('Consultar recibo y completar operación'));
+  await click('Salir del control delegado');
+  if (exits || field !== title()) throw Error('exit crossed pending write');
+  await click('Renovar');
+  await until(
+    'renew uncertain',
+    () => renewals === 2 && !!button('Consultar recibo y completar operación'),
+  );
+  if (field !== title() || field.value !== 'Pending') throw Error('lost uncertain delegation');
+  pass('004 · dos renovaciones, misma instancia y salida vetada en incertidumbre');
+  authority = 503;
+  focus();
+  await until('delegate restricted', () => field.matches(':disabled') && !button('Renovar'));
+  authority = 200;
+  await pause(120);
+  focus();
+  await until('delegate verified', () => !!button('Renovar'));
+  authority = 403;
+  focus();
+  await until('delegate revoked', () => !title());
+  pass('003 · delegación 503 → 200 → 403');
   pass('R1 OK');
 }
 void validate().catch((error: unknown) => {

@@ -1,6 +1,6 @@
 # OBERON-SYSTEM — Arquitectura
 
-PWA-6C.3-R1 extiende localmente el servicio educativo con mantenimiento CRM reforzado y contrato de escritura v2. La migración 029 vincula la intención previa al recibo existente y serializa cancelación y ejecución. [Informe de administración](iterations/2026-12-pwa-6c3-educational-administration.md).
+PWA-6C.3-R1 integra mantenimiento reforzado y contrato de escritura v2 con intenciones previas. PWA-6C-UX agrega referencias PDF privadas, carga reanudable directa y exportación mensual educativa. [PWA-6C-UX](iterations/2026-12-pwa-6c-ux.md).
 
 Un Express y una DB sirven CRM en oberon.com.ar y el portal común en app.oberon.com.ar, manteniendo /app/. [Decisión y evidencia F2](iterations/2026-12-pwa-6b3-f2.md)
 

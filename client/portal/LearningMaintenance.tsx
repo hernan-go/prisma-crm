@@ -11,6 +11,7 @@ import {
   statusOf,
   type Transport,
 } from './learning-session';
+import { useLearningConfirmation } from './LearningConfirm';
 import { LearningPreview } from './LearningPreview';
 import './learning.css';
 import { protectTransition } from './updates';
@@ -30,14 +31,23 @@ export function LearningMaintenance({
   revoked,
   protection,
   onBusy,
+  blocked = false,
 }: {
   send: Transport;
   activity?: number;
   guard?: RefObject<(() => boolean) | null>;
   revoked: () => void;
   protection?: (active: boolean) => void;
+  blocked?: boolean;
   onBusy?: (active: boolean) => void;
 }) {
+  const { confirm, dialog, close } = useLearningConfirmation();
+  const unavailable = useRef(blocked);
+  unavailable.current = blocked;
+  useEffect(() => {
+    if (blocked) close();
+  }, [blocked, close]);
+  const [loaded, setLoaded] = useState(false);
   const admin = activity === undefined;
   const [rows, list] = useState<Item[]>([]),
     [trash, setTrash] = useState(false),
@@ -67,7 +77,10 @@ export function LearningMaintenance({
     const safe = () => !locked.current && !pending.current;
     if (guard) guard.current = safe;
     const warn = (e: BeforeUnloadEvent) => {
-      if (!safe()) e.preventDefault();
+      if (!safe()) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
     };
     window.addEventListener('beforeunload', warn);
     return () => {
@@ -76,7 +89,7 @@ export function LearningMaintenance({
     };
   }, [guard]);
   async function run(work: () => Promise<void>) {
-    if (locked.current) return;
+    if (locked.current || unavailable.current) return;
     locked.current = true;
     onBusy?.(true);
     protection?.(true);
@@ -124,6 +137,7 @@ export function LearningMaintenance({
     if (!alive.current) return;
     list(after ? [...rows, ...result] : result);
     setTrash(deleted);
+    setLoaded(true);
     next(result.length === 20);
     if (!after) select([]);
     setFocus(undefined);
@@ -199,42 +213,96 @@ export function LearningMaintenance({
   function control(mode: 'register' | 'resolve' | 'cancel') {
     const cmd = pending.current;
     if (!cmd) return;
-    if (
-      mode === 'cancel' &&
-      !window.confirm('¿Cancelar definitivamente esta intención si sigue pendiente?')
-    )
-      return;
-    void run(() => submit(cmd, mode));
+    const proceed = () => {
+      if (pending.current === cmd) void run(() => submit(cmd, mode));
+    };
+    if (mode === 'cancel')
+      confirm({
+        title: 'Cancelar intención',
+        detail:
+          'Si sigue pendiente, ya no podrá ejecutarse. Si se confirmó, se conservará el resultado.',
+        sensitive: true,
+        action: proceed,
+      });
+    else proceed();
   }
-  const labels = {
-    restore: 'Restaurar a borrador y retirar la publicación',
-    delete: 'Enviar a papelera y retirar la publicación',
-    block: 'Bloquear y retirar la publicación',
-    unblock: 'Desbloquear para permitir una publicación posterior',
-    checkpoint: 'Guardar una versión del borrador confirmado',
+  const change = (
+    row: Item,
+    kind: 'restore' | 'delete' | 'block' | 'unblock' | 'checkpoint',
+    version?: number,
+  ) => {
+    const titles = {
+      restore: version ? 'Restaurar versión' : 'Restaurar a borrador',
+      delete: 'Enviar a papelera',
+      block: 'Bloquear publicación',
+      unblock: 'Desbloquear publicación',
+      checkpoint: 'Crear versión',
+    };
+    const effects = {
+      restore: 'La clase quedará como borrador y conservará su bloqueo si existe.',
+      delete: 'La clase se moverá a la papelera y se retirará su publicación.',
+      block: 'Se retirará la publicación y se impedirán nuevas publicaciones.',
+      unblock: 'La clase podrá publicarse en una acción posterior.',
+      checkpoint: 'Se guardará una versión del borrador confirmado.',
+    };
+    confirm({
+      title: titles[kind],
+      detail: (
+        <>
+          <p>
+            Actividad {row.activity} · Clase {row.number} · {row.title}
+            {version ? ' · Versión ' + version : ''}
+          </p>
+          <p>{effects[kind]}</p>
+        </>
+      ),
+      sensitive: kind === 'delete' || kind === 'block',
+      action: () => {
+        if (pending.current) return;
+        void run(() =>
+          submit({
+            operation: crypto.randomUUID(),
+            activity: row.activity,
+            mutation: { kind, id: row.id, expectedRevision: row.revision, version },
+          }),
+        );
+      },
+    });
   };
-  const change = (row: Item, kind: keyof typeof labels, version?: number) => {
-    if (
-      !window.confirm(
-        '¿' +
-          labels[kind] +
-          (version ? ' (versión ' + version + ')' : '') +
-          ' para la clase ' +
-          row.number +
-          ' de la actividad ' +
-          row.activity +
-          '?',
-      )
-    )
-      return;
-    void run(() =>
-      submit({
-        operation: crypto.randomUUID(),
-        activity: row.activity,
-        mutation: { kind, id: row.id, expectedRevision: row.revision, version },
-      }),
-    );
-  };
+  function restoreSelection() {
+    const targets = selected;
+    confirm({
+      title: 'Restaurar selección',
+      detail: (
+        <>
+          <p>
+            Las {targets.length} clases volverán a borrador en una sola operación. Se conservarán
+            los bloqueos.
+          </p>
+          <ul>
+            {targets.map((v) => (
+              <li key={v.id}>
+                Actividad {v.activity} · Clase {v.number} · {v.title} · rev. {v.revision}
+              </li>
+            ))}
+          </ul>
+        </>
+      ),
+      action: () => {
+        if (pending.current) return;
+        void run(() =>
+          submit({
+            operation: crypto.randomUUID(),
+            items: targets.map((v) => ({
+              id: v.id,
+              activity: v.activity,
+              expectedRevision: v.revision,
+            })),
+          }),
+        );
+      },
+    });
+  }
   async function inspect(operation: string) {
     const result = z
       .object({
@@ -260,19 +328,41 @@ export function LearningMaintenance({
   }
   return (
     <section className="learning learning-maintenance">
+      {dialog}
       <h3>Historial y recuperación de clases</h3>
-      <p role="status">{message}</p>
+      <p role="status">{busy ? 'Procesando…' : message}</p>
       <fieldset disabled={busy || !!pending.current}>
         <legend>Clases</legend>
-        <button onClick={() => void run(() => load(false))}>Ver clases activas</button>{' '}
-        <button onClick={() => void run(() => load(true))}>Ver papelera</button>
-        <ul>
+        <div className="learning-actions" role="group" aria-label="Listado">
+          <button aria-pressed={loaded && !trash} onClick={() => void run(() => load(false))}>
+            Ver clases activas
+          </button>
+          <button aria-pressed={loaded && trash} onClick={() => void run(() => load(true))}>
+            Ver papelera
+          </button>
+        </div>
+        {loaded && !rows.length && (
+          <p>{trash ? 'La papelera está vacía.' : 'No hay clases activas.'}</p>
+        )}
+        <ul className="learning-records">
           {rows.map((row) => (
-            <li key={row.id}>
-              Actividad {row.activity} · Clase {row.number} · {row.title} · revisión {row.revision}{' '}
-              {row.blocked && '· Bloqueada'}
+            <li key={row.id} className="learning-record">
+              <h4>{row.title}</h4>
+              <p>
+                Actividad {row.activity} · Clase {row.number} · Rev. {row.revision}
+              </p>
+              <p className="learning-states">
+                <span>
+                  {trash
+                    ? 'En papelera'
+                    : row.publishedVersion
+                      ? 'Publicada · versión ' + row.publishedVersion
+                      : 'Borrador'}
+                </span>
+                {row.blocked && <span>Bloqueada</span>}
+              </p>
               {admin && trash && (
-                <label>
+                <label className="learning-selection">
                   <input
                     type="checkbox"
                     checked={selected.some((v) => v.id === row.id)}
@@ -288,54 +378,60 @@ export function LearningMaintenance({
                   Seleccionar clase {row.number} de la actividad {row.activity}
                 </label>
               )}
-              <button onClick={() => void run(() => browse(row))}>Historial</button>
-              <button onClick={() => change(row, trash ? 'restore' : 'delete')}>
-                {trash ? 'Restaurar a borrador' : 'Enviar a papelera'}
-              </button>
-              {!trash && <button onClick={() => change(row, 'checkpoint')}>Crear versión</button>}
-              {admin && (
-                <button onClick={() => change(row, row.blocked ? 'unblock' : 'block')}>
-                  {row.blocked ? 'Desbloquear' : 'Bloquear'}
+              <div className="learning-actions">
+                <button onClick={() => void run(() => browse(row))}>Historial</button>
+                <button
+                  className={trash ? 'primary' : 'danger'}
+                  onClick={() => change(row, trash ? 'restore' : 'delete')}
+                >
+                  {trash ? 'Restaurar a borrador' : 'Enviar a papelera'}
                 </button>
-              )}
+                {!trash && <button onClick={() => change(row, 'checkpoint')}>Crear versión</button>}
+                {admin && (
+                  <button
+                    className={row.blocked ? undefined : 'danger'}
+                    onClick={() => change(row, row.blocked ? 'unblock' : 'block')}
+                  >
+                    {row.blocked ? 'Desbloquear' : 'Bloquear'}
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
         {more && (
           <button onClick={() => void run(() => load(trash, rows.at(-1)?.id))}>Más clases</button>
         )}
-        {!!selected.length && (
-          <button
-            onClick={() => {
-              if (
-                window.confirm(
-                  '¿Restaurar a borrador estas clases? ' +
-                    selected
-                      .map((v) => v.activity + '/' + v.number + ' (rev. ' + v.revision + ')')
-                      .join(', '),
-                )
-              )
-                void run(() =>
-                  submit({
-                    operation: crypto.randomUUID(),
-                    items: selected.map((v) => ({
-                      id: v.id,
-                      activity: v.activity,
-                      expectedRevision: v.revision,
-                    })),
-                  }),
-                );
-            }}
-          >
-            Restaurar selección ({selected.length})
-          </button>
+        {admin && loaded && trash && rows.length > 0 && (
+          <div className="learning-actions">
+            <span role="status">{selected.length} de 20 clases seleccionadas</span>
+            <button type="button" disabled={!selected.length} onClick={restoreSelection}>
+              Restaurar selección ({selected.length})
+            </button>
+          </div>
         )}
         {focus && (
-          <section>
-            <h4>Historial de la clase {focus.number}</h4>
+          <section className="learning-record" aria-label="Historial">
+            <h4>Historial · {focus.title}</h4>
+            <p>
+              Actividad {focus.activity} · Clase {focus.number}
+            </p>
+            {!versions.length && <p>Todavía no hay versiones guardadas.</p>}
+            <button
+              type="button"
+              onClick={() => {
+                setFocus(undefined);
+                show(undefined);
+              }}
+            >
+              Cerrar historial
+            </button>
             {versions.map((version) => (
-              <div key={version}>
-                Versión {version}{' '}
+              <div className="learning-actions" key={version}>
+                <strong>
+                  Versión {version}
+                  {focus.publishedVersion === version ? ' · Publicada' : ''}
+                </strong>
                 <button
                   onClick={() =>
                     void run(async () => {
@@ -356,37 +452,46 @@ export function LearningMaintenance({
                 Versiones anteriores
               </button>
             )}
-            {preview && <LearningPreview value={preview} />}
+            {preview && (
+              <LearningPreview
+                value={preview}
+                download={(materialId) =>
+                  call('download', { activity: focus.activity, id: focus.id, materialId })
+                }
+              />
+            )}
           </section>
         )}
       </fieldset>
       {pending.current && (
-        <p>
-          Conservá este UUID para consultar el resultado desde Accesos PWA. Operación{' '}
-          {pending.current.operation}{' '}
-          <button
-            disabled={busy}
-            onClick={() => {
-              const cmd = pending.current;
-              if (cmd) void run(() => submit(cmd));
-            }}
-          >
-            Reintentar la misma intención
-          </button>
-        </p>
-      )}
-      {pending.current && (
-        <>
-          <button disabled={busy} onClick={() => control('resolve')}>
-            Resolver la intención pendiente
-          </button>
-          <button disabled={busy} onClick={() => control('register')}>
-            Recuperar registro sin ejecutar
-          </button>
-          <button disabled={busy} onClick={() => control('cancel')}>
-            Cancelar intención
-          </button>
-        </>
+        <section className="learning-record" aria-label="Operación pendiente">
+          <h4>Operación sin confirmar</h4>
+          <p>
+            Conservá este UUID para consultar el resultado desde Accesos PWA. Operación{' '}
+            <code>{pending.current.operation}</code>
+          </p>
+          <div className="learning-actions">
+            <button
+              disabled={busy}
+              onClick={() => {
+                const cmd = pending.current;
+                if (cmd) void run(() => submit(cmd));
+              }}
+            >
+              Reintentar la misma intención
+            </button>
+
+            <button disabled={busy} onClick={() => control('resolve')}>
+              Resolver la intención pendiente
+            </button>
+            <button disabled={busy} onClick={() => control('register')}>
+              Recuperar registro sin ejecutar
+            </button>
+            <button className="danger" disabled={busy} onClick={() => control('cancel')}>
+              Cancelar intención
+            </button>
+          </div>
+        </section>
       )}
       {admin && (
         <fieldset disabled={busy}>

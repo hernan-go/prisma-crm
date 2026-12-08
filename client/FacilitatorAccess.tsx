@@ -98,6 +98,16 @@ export async function facilitatorRequest<T>(
       })
     : await fetchRequest();
   if (!response.ok) throw new RequestFailure(response.status);
+  if (
+    (action === 'classdownload' || action === 'learningadmin') &&
+    response.headers.get('content-type')?.split(';')[0] === 'application/pdf'
+  )
+    return response.blob() as Promise<T>;
+  if (
+    action === 'learningadmin' &&
+    response.headers.get('content-type')?.split(';')[0] === 'application/zip'
+  )
+    return response.blob() as Promise<T>;
   return response.json();
 }
 class RequestFailure extends Error {
@@ -784,6 +794,63 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     return true;
   }
 
+  const ownerCredentials = (
+    <>
+      <form
+        onSubmit={form((d) => {
+          const value = String(d.get('user')).trim();
+          return authenticate('verify', value, rememberAvailable && d.has('remember-owner'));
+        })}
+      >
+        <label>
+          UUID institucional
+          {rememberAvailable ? (
+            <input
+              name="user"
+              value={ownerInput}
+              onChange={(e) => setOwnerInput(e.target.value)}
+              required
+            />
+          ) : (
+            <input name="user" required />
+          )}
+        </label>
+
+        {rememberAvailable && (
+          <>
+            <label>
+              <input
+                type="checkbox"
+                name="remember-owner"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+              />
+              Recordar este UUID en el dispositivo
+            </label>
+            {rememberedOwner && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!updateRememberedOwner(''))
+                    setMessage('El dispositivo no permitió olvidar el UUID.');
+                }}
+              >
+                Olvidar UUID guardado
+              </button>
+            )}
+          </>
+        )}
+        <button>Verificar identidad</button>
+      </form>
+      <form onSubmit={form((d) => authenticate('register', String(d.get('ticket'))))}>
+        <label>
+          Autorización supervisada
+          <input name="ticket" type="password" autoComplete="off" required />
+        </label>
+        <button>Registrar credencial</button>
+      </form>
+    </>
+  );
   const ownerControls = (
     <fieldset disabled={busy} className="fac-controls" aria-label="Acceso de propietarios">
       {rememberAvailable && rememberedOwner && !proof && (
@@ -795,62 +862,19 @@ export function FacilitatorAccess({ administration = false }: { administration?:
         </button>
       )}
       <details open={administration || !!proof}>
-        <summary>Acceso de propietarios</summary>
+        <summary>
+          {proof && !administration ? 'Control delegado' : 'Acceso de propietarios'}
+        </summary>
 
-        <form
-          onSubmit={form((d) => {
-            const value = String(d.get('user')).trim();
-            return authenticate('verify', value, rememberAvailable && d.has('remember-owner'));
-          })}
-        >
-          <label>
-            UUID institucional
-            {rememberAvailable ? (
-              <input
-                name="user"
-                value={ownerInput}
-                onChange={(e) => setOwnerInput(e.target.value)}
-                required
-              />
-            ) : (
-              <input name="user" required />
-            )}
-          </label>
-
-          {rememberAvailable && (
-            <>
-              <label>
-                <input
-                  type="checkbox"
-                  name="remember-owner"
-                  checked={remember}
-                  onChange={(e) => setRemember(e.target.checked)}
-                />
-                Recordar este UUID en el dispositivo
-              </label>
-              {rememberedOwner && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!updateRememberedOwner(''))
-                      setMessage('El dispositivo no permitió olvidar el UUID.');
-                  }}
-                >
-                  Olvidar UUID guardado
-                </button>
-              )}
-            </>
-          )}
-          <button>Verificar identidad</button>
-        </form>
-        <form onSubmit={form((d) => authenticate('register', String(d.get('ticket'))))}>
-          <label>
-            Autorización supervisada
-            <input name="ticket" type="password" autoComplete="off" required />
-          </label>
-          <button>Registrar credencial</button>
-        </form>
-        {proof && (
+        {proof && !administration ? (
+          <details>
+            <summary>Credenciales del propietario</summary>
+            {ownerCredentials}
+          </details>
+        ) : (
+          ownerCredentials
+        )}
+        {proof && administration && (
           <button
             onClick={() =>
               void run(async () => {
@@ -924,6 +948,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
                 {directory.profiles.map((p) => (
                   <option key={p.user_id} value={p.user_id}>
                     {p.display_name}
+                    {p.suspended ? ' · suspendido' : ''}
                   </option>
                 ))}
               </select>
@@ -1001,6 +1026,15 @@ export function FacilitatorAccess({ administration = false }: { administration?:
                       ))}
                   </>
                 )}
+                {!administration &&
+                  (profile.suspended ||
+                    !directory.assignments.some((g) => g.user_id === selected)) && (
+                    <p role="status">
+                      {profile.suspended
+                        ? 'Este perfil está suspendido.'
+                        : 'Este perfil no tiene actividades asignadas.'}
+                    </p>
+                  )}
                 {directory.activities.map((a) => {
                   const assigned = directory.assignments.some(
                     (g) => g.user_id === selected && g.activity_id === a.id,
@@ -1023,7 +1057,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
                           {assigned ? 'Desvincular' : 'Asignar'} {a.name}
                         </button>
                       )}
-                      {!administration && assigned && (
+                      {!administration && !profile.suspended && assigned && (
                         <button
                           onClick={() =>
                             void run(async () => {
@@ -1050,7 +1084,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
                             })
                           }
                         >
-                          Controlar {a.name}
+                          Tomar acceso PWA de {profile.display_name} · {a.name}
                         </button>
                       )}
                     </div>
@@ -1066,6 +1100,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   const workspace = delegated
     ? {
         user: delegated.user,
+        pdfMaterials: ownerWorkspace?.pdfMaterials,
         displayName: delegated.displayName,
         expiresAt: delegated.expiresAt,
         canDelegate: false,

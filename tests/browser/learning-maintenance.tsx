@@ -37,6 +37,7 @@ async function send(_action: string, raw: unknown) {
     return rows.filter((r) => r.deleted === input.deleted).map((r) => ({ ...r }));
   if (command === 'history') return [{ version: 1 }];
   if (command === 'version') return { ...empty(), title: 'Contenido histórico' };
+  if (command === 'backup') return new Blob(['Respaldo sintético'], { type: 'application/zip' });
   if (command === 'check') return { expiresAt: Date.now() + 600000 };
   const id = input.operation;
   if (command === 'register' && !registered.has(id)) {
@@ -105,15 +106,26 @@ Object.defineProperty(navigator.credentials, 'get', {
 window.fetch = async (url, options) => {
   const action = String(url).split('/').pop();
   if (action === 'periods') return Response.json([]);
+  if (action === 'learningadmin' && JSON.parse(String(options?.body)).command === 'identity')
+    return Response.json({
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Responsable de prueba',
+    });
   if (action === 'learningverify')
     return Response.json({ challenge: 'dGVzdA', userVerification: 'required' });
   if (action === 'learningfinish')
-    return Response.json({ proof: String(++proof), expiresAt: Date.now() + 600000 });
+    return Response.json({
+      proof: String(++proof),
+      owner: '11111111-1111-4111-8111-111111111111',
+      expiresAt: Date.now() + 600000,
+    });
   if (
     action === 'learningadmin' &&
     new Headers(options?.headers).get('X-Oberon-Authority') === String(proof)
-  )
-    return Response.json(await send(action, JSON.parse(String(options?.body))));
+  ) {
+    const result = await send(action, JSON.parse(String(options?.body)));
+    return result instanceof Blob ? new Response(result) : Response.json(result);
+  }
   return Response.json({}, { status: 503 });
 };
 createRoot(document.getElementById('root')!).render(
