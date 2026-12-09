@@ -40,6 +40,8 @@ export function FacilitatorWorkspace({
   loadAgenda,
   learning,
   generation,
+  checking = false,
+  canOperate,
   blocked,
   banner,
   account,
@@ -51,6 +53,8 @@ export function FacilitatorWorkspace({
   learning?: Transport;
   loadAgenda(activity: number): Promise<FacilitatorAgenda>;
   generation: number;
+  checking?: boolean;
+  canOperate?: () => boolean;
   blocked: boolean;
   banner?: ReactNode;
   account?: ReactNode;
@@ -91,7 +95,7 @@ export function FacilitatorWorkspace({
     .toLocaleUpperCase('es-AR');
 
   useEffect(() => {
-    if (blocked || !activeId || page !== 'Inicio') return;
+    if (checking || blocked || !activeId || page !== 'Inicio') return;
     let active = true;
     void loadAgenda(activeId).then(
       (data) => {
@@ -110,7 +114,7 @@ export function FacilitatorWorkspace({
     return () => {
       active = false;
     };
-  }, [activeId, attempt, blocked, generation, loadAgenda, page]);
+  }, [activeId, attempt, blocked, checking, generation, loadAgenda, page]);
 
   useEffect(() => {
     if (focusHeading.current) {
@@ -134,19 +138,15 @@ export function FacilitatorWorkspace({
       setPage(destination);
     });
   }
-  const replaying = useRef(false);
   function guardButton(event: MouseEvent, selector = 'button') {
     const target = (event.target as Element).closest<HTMLButtonElement>(selector);
-    if (!target || replaying.current || !guard.current) return;
+    if (!target || !guard.current) return;
     if (
       guard.current(() => {
-        if (!target.isConnected || target.matches(':disabled')) return;
-        replaying.current = true;
-        try {
-          target.click();
-        } finally {
-          replaying.current = false;
-        }
+        // Discarding the draft only leaves the editor. Authority actions require a fresh click.
+        setPage('Inicio');
+        focusHeading.current = true;
+        target.focus();
       })
     )
       return;
@@ -255,7 +255,7 @@ export function FacilitatorWorkspace({
             {banner}
           </div>
         )}
-        <main className="fac-page" aria-busy={blocked}>
+        <main className="fac-page" aria-busy={blocked || checking}>
           {notice}
           <section className="fac-welcome fac-card">
             {page === 'Inicio' && <span className="fac-kicker">Tu espacio</span>}
@@ -385,7 +385,7 @@ export function FacilitatorWorkspace({
           )}
           {page === 'Cuenta' && (
             <section className="fac-card fac-account" aria-label="Preferencias y acceso">
-              <h2>Preferencias y acceso</h2>
+              <h2>Apariencia</h2>
               <button type="button" aria-pressed={theme === 'dark'} onClick={toggleTheme}>
                 Tema oscuro
               </button>
@@ -402,6 +402,8 @@ export function FacilitatorWorkspace({
                   key={activeId}
                   activity={activeId}
                   send={learning}
+                  checking={checking}
+                  canOperate={canOperate}
                   guard={guard}
                   blocked={blocked}
                 />
@@ -423,6 +425,17 @@ export function FacilitatorWorkspace({
         ref={drawer}
         className="fac-drawer"
         aria-labelledby={drawerTitle}
+        onClick={(event) => {
+          if (event.target !== event.currentTarget) return;
+          const bounds = event.currentTarget.getBoundingClientRect();
+          if (
+            event.clientX < bounds.left ||
+            event.clientX > bounds.right ||
+            event.clientY < bounds.top ||
+            event.clientY > bounds.bottom
+          )
+            event.currentTarget.close();
+        }}
         onClose={() => drawerTrigger.current?.focus()}
       >
         <header>

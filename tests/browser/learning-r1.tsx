@@ -127,10 +127,12 @@ async function openClass() {
   return until('title', title);
 }
 async function validate() {
+  let workspaceBarrier: Promise<void> | undefined;
   window.fetch = async (input, init) => {
     const url = new URL(String(input), location.origin);
     if (url.origin !== location.origin || !url.pathname.startsWith('/api/facilitators/'))
       throw Error('Unexpected URL');
+    if (url.pathname.endsWith('/workspace')) await workspaceBarrier;
     return mockRequest(
       url.pathname.split('/').pop()!,
       JSON.parse(String(init?.body)),
@@ -143,6 +145,22 @@ async function validate() {
   const focus = () => window.dispatchEvent(new Event('focus'));
   root.render(<FacilitatorAccess key="personal" />);
   let field = await openClass();
+  field.focus();
+  field.setSelectionRange(1, 3);
+  let grant!: () => void;
+  workspaceBarrier = new Promise<void>((resolve) => {
+    grant = resolve;
+  });
+  focus();
+  await pause(80);
+  if (document.activeElement !== field || field.selectionStart !== 1 || field.selectionEnd !== 3)
+    throw Error('Revalidation interrupted selection');
+  if (field.matches(':disabled')) throw Error('Revalidation disabled the editor');
+  if (button('Guardar')) throw Error('Revalidation allowed a protected action');
+  grant();
+  workspaceBarrier = undefined;
+  await pause(80);
+  pass('R2 · conserva selección y bloquea el guardado durante la comprobación');
   saveMode = 'delay';
   setInput(field, 'First');
   await click('Guardar');

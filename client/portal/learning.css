@@ -215,3 +215,100 @@
 .learning-material input[type='file'] {
   min-block-size: 2.75rem;
 }
+
+.learning textarea {
+  min-inline-size: 0;
+  resize: vertical;
+}
+
+.learning .learning-class-list {
+  list-style: none;
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+}
+
+.learning-class-item {
+  display: grid;
+  gap: 0.35rem;
+  border: 1px solid var(--border);
+  padding: 0.65rem;
+  border-radius: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.learning-class-item button {
+  text-align: start;
+}
+
+.learning .learning-tools {
+  grid-template-columns: minmax(0, 1fr);
+  border: 0;
+  padding: 0.25rem 0;
+}
+
+.learning .learning-tool-buttons {
+  gap: 0.25rem;
+}
+
+.learning .learning-tool-buttons button {
+  padding: 0.25rem;
+}
+
+.learning :is(.tiptap, .learning-preview) a {
+  color: #185746;
+  text-decoration: underline;
+}
+
+.fac-workspace[data-theme='dark'] .learning :is(.tiptap, .learning-preview) a {
+  color: #a9ebdb;
+}
+
+.learning :focus-visible,
+.learning .learning-pdf-control:focus-within {
+  outline: 3px solid var(--focus, #185746);
+  outline-offset: 2px;
+}
+
+.learning .learning-pdf-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  min-block-size: 44px;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  border: 1px solid var(--border, currentColor);
+  border-radius: 0.65rem;
+}
+
+.learning-pdf-control input {
+  position: absolute;
+  inset: 0;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.learning-pdf-control:has(input:disabled) {
+  border-style: dashed;
+}
+
+.learning-pdf-name {
+  overflow-wrap: anywhere;
+}
+
+.learning-save-status {
+  margin: 0;
+  font-weight: 600;
+}
+
+@media (max-width: 479px) {
+  .learning fieldset {
+    padding: 0.7rem;
+  }
+  .learning .learning-tools {
+    padding: 0.25rem 0;
+  }
+}

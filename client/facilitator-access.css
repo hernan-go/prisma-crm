@@ -62,3 +62,36 @@
   padding-block: 0.75rem;
   cursor: pointer;
 }
+
+.fac-crm-access {
+  max-width: none;
+  margin-inline: 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-divider);
+}
+
+.fac-crm-access :is(input, select) {
+  background: var(--color-inset);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+
+.fac-crm-access input:autofill {
+  box-shadow: 0 0 0 1000px var(--color-inset) inset;
+  -webkit-text-fill-color: var(--color-text);
+}
+
+.fac-crm-access button {
+  background: var(--color-elevated);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+}
+
+.fac-crm-access button:hover:not(:disabled) {
+  background: var(--color-hover);
+}
+
+.fac-crm-access :focus-visible {
+  outline-color: var(--color-focus);
+}

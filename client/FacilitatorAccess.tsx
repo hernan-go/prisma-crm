@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { claimTab, contextFingerprint, reclaimTabs, tabFingerprint, uuid } from './facilitator-tab';
 import {
@@ -50,6 +58,7 @@ export async function facilitatorRequest<T>(
   body: unknown,
   proof = '',
   delegation = '',
+  beforeDispatch?: () => void,
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -63,14 +72,16 @@ export async function facilitatorRequest<T>(
   if (administration) headers['X-Oberon-Context'] = 'crm';
   if (proof) headers['X-Oberon-Authority'] = proof;
   if (delegation) headers['X-Oberon-Delegation'] = delegation;
-  const fetchRequest = (route = action, payload = body) =>
-    fetch('/api/facilitators/' + route, {
+  const fetchRequest = (route = action, payload = body) => {
+    beforeDispatch?.();
+    return fetch('/api/facilitators/' + route, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
       cache: 'no-store',
       credentials: 'same-origin',
     });
+  };
   const response = ['login', 'begin', 'finish', 'learningverify', 'learningfinish'].includes(action)
     ? await navigator.locks.request('oberon:facilitator:cookies', async () => {
         const first = await fetchRequest();
@@ -147,7 +158,12 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   const [personal, setPersonal] = useState<FacilitatorWorkspaceProfile>();
   const [ownerWorkspace, setOwnerWorkspace] = useState<FacilitatorWorkspaceProfile>();
   const [learningOffline, setLearningOffline] = useState(false);
-  const [revalidating, setRevalidating] = useState(false);
+  const [revalidating, renderRevalidation] = useState(false);
+  const validationPending = useRef(false);
+  const setRevalidating = useCallback((value: boolean) => {
+    validationPending.current = value;
+    renderRevalidation(value);
+  }, []);
   const [generation, setGeneration] = useState(0);
 
   const rememberAvailable = canRememberOwner(administration);
@@ -162,15 +178,59 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now);
+  const activeProfile = delegated ?? (proof ? ownerWorkspace : personal);
+  const workspaceKey = JSON.stringify([activeProfile?.user, delegated?.id, !!proof, ownerId]);
+  const authorityKey = useMemo(() => ({ workspaceKey, proof }), [workspaceKey, proof]);
+  const authority = useRef({ key: authorityKey, expiry: 0, offline: true });
+  useLayoutEffect(() => {
+    authority.current = {
+      key: authorityKey,
+      expiry: activeProfile?.expiresAt ?? 0,
+      offline: learningOffline,
+    };
+    return () => {
+      authority.current.expiry = 0;
+    };
+  }, [authorityKey, activeProfile?.expiresAt, learningOffline]);
+  const currentAuthority = useCallback(
+    () => authority.current.key === authorityKey && Date.now() < authority.current.expiry,
+    [authorityKey],
+  );
+  const canOperate = useCallback(
+    () =>
+      currentAuthority() &&
+      !authority.current.offline &&
+      !validationPending.current &&
+      !busyRef.current &&
+      navigator.onLine,
+    [currentAuthority],
+  );
+  const assertCanDispatch = useCallback(() => {
+    if (!currentAuthority()) throw new RequestFailure(403);
+    if (!canOperate()) throw new RequestFailure(503);
+  }, [canOperate, currentAuthority]);
   const learning = useCallback(
-    (action: string, body: unknown) =>
-      send<unknown>(action, body, delegated ? '' : proof, delegated?.id),
-    [send, proof, delegated?.id],
+    async (action: string, body: unknown) => {
+      assertCanDispatch();
+      const result = await facilitatorRequest<unknown>(
+        administration,
+        action,
+        body,
+        delegated ? '' : proof,
+        delegated?.id,
+        assertCanDispatch,
+      );
+      if (!currentAuthority()) throw new RequestFailure(403);
+      return result;
+    },
+    [administration, assertCanDispatch, currentAuthority, proof, delegated?.id],
   );
   const loadAgenda = useCallback(
     (activity: number) =>
-      send<FacilitatorAgenda>('agenda', { activity }, delegated ? '' : proof, delegated?.id),
-    [delegated, proof, send],
+      canOperate()
+        ? send<FacilitatorAgenda>('agenda', { activity }, delegated ? '' : proof, delegated?.id)
+        : Promise.reject(new RequestFailure(503)),
+    [delegated, proof, send, canOperate],
   );
   // Transfer the already acquired write lease without a gap when work leaves
   // a delegation or an uncertain outcome. React rendering is not the barrier.
@@ -323,28 +383,38 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     let active = true;
     let checking = false;
     const check = async () => {
-      if (checking || document.visibilityState === 'hidden' || Date.now() >= delegated.expiresAt)
+      if (
+        checking ||
+        busyRef.current ||
+        document.visibilityState === 'hidden' ||
+        Date.now() >= delegated.expiresAt
+      )
         return;
+      const checkingScope = authority.current.key;
+      const isCurrent = () => active && authority.current.key === checkingScope;
       checking = true;
       setRevalidating(true);
       try {
         await send('activity', { activity: delegated.activity }, '', delegated.id);
-        if (active) setLearningOffline(false);
+        if (isCurrent()) setLearningOffline(false);
       } catch (error) {
-        if (active) {
+        if (isCurrent()) {
           if (temporarilyUnavailable(error) && Date.now() < delegated.expiresAt) {
+            authority.current.offline = true;
             setLearningOffline(true);
             return;
           }
           if (!(error instanceof RequestFailure) || error.status >= 500) uncertain.current = true;
+          authority.current.expiry = 0;
           setDelegated(undefined);
+          setOwnerWorkspace(undefined);
           setDirectory(undefined);
           setProof('');
           setMessage('La delegación ya no está disponible. Volvé a verificar tu identidad.');
         }
       } finally {
         checking = false;
-        if (active) {
+        if (isCurrent()) {
           setGeneration((value) => value + 1);
           setRevalidating(false);
         }
@@ -353,43 +423,59 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     const resume = () => {
       void check();
     };
+    const expiryTimer = window.setTimeout(
+      () => {
+        active = false;
+        setDelegated(undefined);
+        setDirectory(undefined);
+        setOwnerWorkspace(undefined);
+        setProof('');
+        setMessage('La delegación venció. Volvé a verificar tu identidad.');
+      },
+      Math.max(0, delegated.expiresAt - Date.now()),
+    );
     const timer = window.setInterval(check, 30000);
     window.addEventListener('focus', resume);
     window.addEventListener('pageshow', resume);
     document.addEventListener('visibilitychange', resume);
     return () => {
       active = false;
+      window.clearTimeout(expiryTimer);
       window.clearInterval(timer);
       window.removeEventListener('focus', resume);
       window.removeEventListener('pageshow', resume);
       document.removeEventListener('visibilitychange', resume);
     };
-  }, [delegated, send]);
+  }, [delegated, send, setRevalidating]);
   useEffect(() => {
     if (delegated || (!proof && !personalId)) return;
     let active = true;
     let checking = false;
     const check = async () => {
       if (checking || busyRef.current || document.visibilityState === 'hidden') return;
+      const checkingScope = authority.current.key;
+      const isCurrent = () => active && authority.current.key === checkingScope;
       checking = true;
       if (!administration) setRevalidating(true);
       try {
         if (administration && proof) {
           const result = await send<Directory>('profiles', {}, proof);
-          if (active) setDirectory(result);
+          if (isCurrent()) setDirectory(result);
         } else {
           const result = await send<FacilitatorWorkspaceProfile>('workspace', {}, proof);
-          if (active && (!expiry || Date.now() < expiry)) {
+          if (isCurrent() && (!expiry || Date.now() < expiry)) {
             setLearningOffline(false);
             (proof ? setOwnerWorkspace : setPersonal)(result);
           }
         }
       } catch (error) {
-        if (active) {
+        if (isCurrent()) {
           if (!administration && temporarilyUnavailable(error) && Date.now() < (expiry || 0)) {
+            authority.current.offline = true;
             setLearningOffline(true);
             return;
           }
+          authority.current.expiry = 0;
           setProof('');
           setDirectory(undefined);
           setPersonal(undefined);
@@ -402,7 +488,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
         }
       } finally {
         checking = false;
-        if (active && !administration) {
+        if (isCurrent() && !administration) {
           setGeneration((value) => value + 1);
           setRevalidating(false);
         }
@@ -433,22 +519,27 @@ export function FacilitatorAccess({ administration = false }: { administration?:
       : undefined;
     return () => {
       active = false;
+      window.clearTimeout(expiryTimer);
       window.clearInterval(timer);
       window.removeEventListener('focus', resume);
       window.removeEventListener('pageshow', resume);
       document.removeEventListener('visibilitychange', resume);
-      window.clearTimeout(expiryTimer);
     };
   }, [
     administration,
     proof,
     personalId,
+    setRevalidating,
     personal?.expiresAt,
     ownerWorkspace?.expiresAt,
     delegated,
     send,
   ]);
   async function run(work: () => Promise<string>) {
+    if (!administration && activeProfile && !canOperate()) {
+      setMessage('Esperá a que se confirme el acceso antes de continuar.');
+      return;
+    }
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
@@ -457,6 +548,12 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     try {
       if (!administration) release = await protectTransition('write');
       if (!mounted.current) return;
+      if (
+        !administration &&
+        activeProfile &&
+        (!currentAuthority() || validationPending.current || authority.current.offline)
+      )
+        throw new TransitionBusy();
       setMessage(await work());
       uncertain.current = false;
     } catch (error) {
@@ -658,33 +755,37 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   );
   const personalControls = (
     <fieldset disabled={busy} className="fac-controls" aria-label="Sesión personal">
-      <form
-        onSubmit={form(async (d) => {
-          await mutate('personal', 'password', {
-            current: d.get('current'),
-            password: d.get('password'),
-          });
-          setPersonal(undefined);
-          sessionStorage.removeItem('oberon:facilitator:portal-personal');
-          return 'Contraseña actualizada. Volvé a ingresar.';
-        })}
-      >
-        <label>
-          Contraseña actual
-          <input name="current" type="password" autoComplete="current-password" required />
-        </label>
-        <label>
-          Nueva contraseña
-          <input
-            name="password"
-            type="password"
-            minLength={12}
-            autoComplete="new-password"
-            required
-          />
-        </label>
-        <button>Cambiar contraseña</button>
-      </form>
+      <details className="fac-security">
+        <summary>Seguridad · cambiar contraseña</summary>
+        <form
+          onSubmit={form(async (d) => {
+            await mutate('personal', 'password', {
+              current: d.get('current'),
+              password: d.get('password'),
+            });
+            setPersonal(undefined);
+            sessionStorage.removeItem('oberon:facilitator:portal-personal');
+            return 'Contraseña actualizada. Volvé a ingresar.';
+          })}
+        >
+          <label>
+            Contraseña actual
+            <input name="current" type="password" autoComplete="current-password" required />
+          </label>
+          <label>
+            Nueva contraseña
+            <input
+              name="password"
+              type="password"
+              minLength={12}
+              autoComplete="new-password"
+              required
+            />
+          </label>
+          <button>Cambiar contraseña</button>
+        </form>
+      </details>
+      <h3>Cierre de sesión</h3>
       <button
         onClick={() =>
           void run(async () => {
@@ -1128,13 +1229,15 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   if (!administration && workspace) {
     return (
       <FacilitatorWorkspace
-        key={JSON.stringify([delegated?.id ?? workspace.user, !!proof])}
+        key={workspaceKey}
         profile={workspace}
         actor={proof ? ownerId : workspace.user}
         learning={learning}
         loadAgenda={loadAgenda}
         generation={generation}
-        blocked={busy || revalidating || learningOffline || Date.now() >= workspace.expiresAt}
+        checking={revalidating}
+        canOperate={canOperate}
+        blocked={busy || learningOffline || Date.now() >= workspace.expiresAt}
         banner={delegationBanner}
         account={!delegated ? (proof ? ownerAccount : personalControls) : undefined}
         menu={!delegated && workspace.canDelegate ? ownerControls : undefined}
@@ -1149,11 +1252,16 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   }
   return (
     <section
-      className={administration ? 'facilitator-access' : 'facilitator-access fac-login'}
+      className={
+        administration ? 'facilitator-access fac-crm-access' : 'facilitator-access fac-login'
+      }
       aria-label="Acceso de facilitadores"
     >
       {administration ? (
-        <h2>Facilitadores</h2>
+        <>
+          <h2>Facilitadores</h2>
+          <p>Gestión de accesos mediante identidad de propietario.</p>
+        </>
       ) : (
         <>
           <p className="fac-brand">

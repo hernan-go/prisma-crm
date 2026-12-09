@@ -4,6 +4,7 @@ type Protection = 'write' | 'draft' | 'communication' | 'playback' | 'delegation
 const lockName = 'oberon:portal:transition';
 const attempted = 'oberon:portal:reload';
 const holds = new Set<symbol>();
+const draftLeases = new Set<symbol>();
 let check = () => {};
 let notifyPeers = () => {};
 let protectionRevision = 0;
@@ -30,6 +31,7 @@ export async function protectTransition(reason: Protection, wait = false): Promi
   const release = () => {
     if (!holds.delete(token)) return;
     protectionRevision++;
+    draftLeases.delete(token);
     finish();
     notifyPeers();
     check();
@@ -48,6 +50,7 @@ export async function protectTransition(reason: Protection, wait = false): Promi
             await terminal(active);
           }
           if (navigating) throw new TransitionBusy();
+          if (reason === 'draft') draftLeases.add(token);
           resolve(release);
           await held;
         });
@@ -164,21 +167,29 @@ async function candidate(current: string) {
   return next;
 }
 
-// Focus normally grants the lease before typing. Never replay a rejected keystroke.
+// Prepare visible forms before the first keystroke. An open class already holds a draft lease.
 // Autofill and non-cancellable input also set the synchronous local dirty veto.
 function guardDrafts(dirty: () => boolean) {
   let release: (() => void) | undefined;
   let acquiring = false;
   const field = (target: EventTarget | null) =>
     target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+  let yielded = false;
   const notice = document.createElement('p');
   notice.setAttribute('role', 'status');
+  let rejectedField: HTMLInputElement | HTMLTextAreaElement | undefined;
   function end() {
     release?.();
     release = undefined;
   }
   function sync() {
-    if (dirty()) prepare();
+    if (
+      dirty() ||
+      (!document.hidden &&
+        !yielded &&
+        document.querySelector('input:not([type="hidden"]),textarea'))
+    )
+      prepare();
     else if (!field(document.activeElement) || document.hidden) end();
   }
   function prepare() {
@@ -189,6 +200,9 @@ function guardDrafts(dirty: () => boolean) {
     void protectTransition('draft', true)
       .then((unlock) => {
         release = unlock;
+        if (rejectedField?.isConnected) {
+          notice.textContent = 'Edición disponible. Volvé a ingresar el cambio que no se aplicó.';
+        } else notice.remove();
         sync();
       })
       .catch(() => {
@@ -205,32 +219,52 @@ function guardDrafts(dirty: () => boolean) {
   document.addEventListener(
     'focusin',
     (event) => {
-      if (field(event.target)) prepare();
+      if (field(event.target)) {
+        yielded = false;
+        prepare();
+      }
     },
     true,
   );
   document.addEventListener('focusout', () => queueMicrotask(sync), true);
-  document.addEventListener('submit', () => notice.remove(), true);
+
   document.addEventListener(
     'beforeinput',
     (event) => {
-      if (!field(event.target)) return;
-      if (release && !navigating) return;
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
+      if (draftLeases.size && !navigating) return;
+      if (!event.cancelable) return;
       event.preventDefault();
+      rejectedField = target;
       prepare();
       notice.textContent =
-        'El portal estaba ocupado y omitió un cambio. Revisá el campo antes de continuar.';
-      document.body.prepend(notice);
+        'Preparando la edición segura. Esperá y volvé a ingresar el último cambio.';
+      (target.closest('label') ?? target).insertAdjacentElement('afterend', notice);
     },
     true,
   );
-  document.addEventListener('input', sync, true);
+  document.addEventListener(
+    'input',
+    (event) => {
+      if (event.target === rejectedField && draftLeases.size && !navigating) {
+        rejectedField = undefined;
+        notice.remove();
+      }
+      sync();
+    },
+    true,
+  );
   document.addEventListener('reset', () => queueMicrotask(sync), true);
   document.addEventListener('visibilitychange', sync);
   new MutationObserver(sync).observe(document.body, { childList: true, subtree: true });
+  sync();
   // An empty focused form may yield to a real update without expiring while the user reads.
   return () => {
-    if (!dirty()) end();
+    if (!dirty()) {
+      yielded = true;
+      end();
+    }
   };
 }
 

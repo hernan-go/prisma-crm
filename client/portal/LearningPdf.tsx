@@ -6,6 +6,7 @@ import { statusOf, type Transport } from './learning-session';
 
 const pdfRef = z.object({ pdfId: learningId, title: z.string() });
 type Pdf = z.infer<typeof pdfRef>;
+export type PdfAttachment = 'attached' | 'waiting' | 'full' | 'obsolete';
 type Target = { activity: number; id: string };
 type Transfer = { file: File; sha256?: string; session?: string; materialId?: string };
 const pdfMime = 'application/pdf';
@@ -28,19 +29,32 @@ function sessionUrl(value: string) {
     throw Error('Invalid upload session');
   return url;
 }
-async function transfer(send: Transport, target: Target, pending: Transfer, signal: AbortSignal) {
+async function transfer(
+  send: Transport,
+  target: Target,
+  pending: Transfer,
+  signal: AbortSignal,
+  allowed: () => boolean,
+  status: (value: string) => void,
+) {
+  const check = () => {
+    signal.throwIfAborted();
+    if (!allowed()) throw Error('PDF authority pending');
+  };
   const { file } = pending;
   pending.sha256 ??= Array.from(
     new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())),
     (b) => b.toString(16).padStart(2, '0'),
   ).join('');
-  const finish = () =>
-    send('classfinish', { ...target, materialId: pending.materialId }).then((result) =>
-      pdfRef.parse(result),
-    );
+  const finish = async () => {
+    check();
+    status('Verificando PDF…');
+    return pdfRef.parse(await send('classfinish', { ...target, materialId: pending.materialId }));
+  };
   let offset = 0;
   const put = (body: Blob | undefined, range?: string) => {
-    signal.throwIfAborted();
+    check();
+    status(body ? 'Transfiriendo PDF…' : 'Consultando transferencia…');
     const headers: Record<string, string> = {};
     if (body) headers['Content-Type'] = pdfMime;
     if (range) headers['Content-Range'] = range;
@@ -65,12 +79,11 @@ async function transfer(send: Transport, target: Target, pending: Transfer, sign
     if (status.ok) return finish();
     if (status.status === 308) {
       offset = committedOffset(status, file.size);
-      if (!offset) pending.session = undefined;
     } else if ([404, 410].includes(status.status)) pending.session = undefined;
     else throw Error('Unconfirmed upload');
   }
   if (!pending.session) {
-    signal.throwIfAborted();
+    check();
     const result = pdfRef.extend({ session: z.string().optional() }).parse(
       await send('classupload', {
         ...target,
@@ -106,48 +119,107 @@ export function LearningPdfPicker({
   target,
   send,
   disabled,
+  checking,
+  canOperate,
   add,
+  contains,
+  savedAt,
+  onPending,
   onBusy,
 }: {
   target: Target;
   send: Transport;
   disabled: boolean;
-  add: (material: Pdf) => void;
+  checking: boolean;
+  canOperate: () => boolean;
+  add: (material: Pdf) => PdfAttachment;
+  contains: (id: string) => boolean;
+  savedAt: (id: string) => number | undefined;
+  onPending: (active: boolean) => void;
   onBusy: (active: boolean) => void;
 }) {
   const pending = useRef<Transfer>(undefined);
+  const verified = useRef<Pdf>(undefined);
   const current = useRef<AbortController>(undefined);
+  const [fileName, setFileName] = useState('');
   const [busy, wait] = useState(false);
   const [message, notice] = useState('');
   const [retry, setRetry] = useState(false);
-  useEffect(() => () => current.current?.abort(), []);
+  const [attached, setAttached] = useState<Pdf>();
+  const permissions = useRef({ disabled, checking, canOperate, add });
+  permissions.current = { disabled, checking, canOperate, add };
+  const allowed = () =>
+    !permissions.current.disabled &&
+    !permissions.current.checking &&
+    permissions.current.canOperate();
+  useEffect(
+    () => () => {
+      current.current?.abort();
+      pending.current = undefined;
+      verified.current = undefined;
+    },
+    [],
+  );
+
+  function clear() {
+    pending.current = undefined;
+    verified.current = undefined;
+    onPending(false);
+    setRetry(false);
+  }
+
   async function run() {
-    if (!pending.current || disabled || current.current) return;
+    const selected = pending.current;
+    if (!selected || current.current) return;
+    if (!allowed()) {
+      notice(
+        verified.current
+          ? 'PDF verificado. La incorporación espera acceso confirmado.'
+          : 'PDF seleccionado. Esperá a que se confirme el acceso para continuar.',
+      );
+      setRetry(true);
+      return;
+    }
     const controller = new AbortController();
     current.current = controller;
     wait(true);
     onBusy(true);
-    notice('Subiendo PDF…');
+    notice(verified.current ? 'Incorporando al borrador…' : 'Preparando el PDF…');
     let release: (() => void) | undefined;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(90000)]);
     try {
       release = await protectTransition('write');
-      const pdf = await transfer(send, target, pending.current, signal);
       if (controller.signal.aborted) return;
-      add(pdf);
-      pending.current = undefined;
-      setRetry(false);
-      notice('PDF verificado. El material se incluye al guardar la clase.');
+      verified.current ??= await transfer(send, target, selected, signal, allowed, notice);
+      if (controller.signal.aborted) {
+        verified.current = undefined;
+        return;
+      }
+      const result = allowed() ? permissions.current.add(verified.current) : 'waiting';
+      if (result === 'attached') {
+        setAttached(verified.current);
+        clear();
+        notice('');
+      } else if (result === 'obsolete') {
+        clear();
+        notice('La clase cambió. Seleccioná el PDF en el borrador vigente.');
+      } else {
+        setRetry(true);
+        notice(
+          result === 'full'
+            ? 'PDF verificado. Quitá un material antes de incorporarlo.'
+            : 'PDF verificado. La incorporación espera acceso confirmado.',
+        );
+      }
     } catch (e) {
       if (!controller.signal.aborted) {
         const status = statusOf(e);
         if ([400, 401, 403, 422].includes(status)) {
-          pending.current = undefined;
-          setRetry(false);
+          clear();
           notice('No se pudo adjuntar este PDF. Revisá el archivo y tu acceso.');
         } else {
           setRetry(true);
-          notice('La carga sigue sin confirmar. Podés recuperarla con el mismo archivo.');
+          notice('La carga está pendiente. Podés recuperar la misma transferencia.');
         }
       }
     } finally {
@@ -159,43 +231,70 @@ export function LearningPdfPicker({
       }
     }
   }
+  const inDraft = attached && contains(attached.pdfId);
+  const revision = inDraft && savedAt(attached.pdfId);
   return (
-    <div className="learning-material">
-      <label>
-        Seleccionar PDF (hasta 10 MiB)
+    <div className="learning-material learning-pdf-picker">
+      <label className="learning-pdf-control">
+        <span>Seleccionar PDF (hasta 10 MiB)</span>
         <input
           type="file"
           accept="application/pdf,.pdf"
-          disabled={busy || disabled}
+          disabled={busy || disabled || retry}
           onChange={(e) => {
             const file = e.currentTarget.files?.[0];
             e.currentTarget.value = '';
-            if (!file) return;
+            if (!file || pending.current) return;
             if (!/\.pdf$/i.test(file.name) || file.size < 8 || file.size > maxLearningPdf) {
               notice('Seleccioná un PDF de hasta 10 MiB.');
               return;
             }
+            setAttached(undefined);
+            setFileName(file.name);
             pending.current = { file };
-            setRetry(false);
+            onPending(true);
             void run();
           }}
         />
       </label>
+      {fileName && (!attached || inDraft) && <p className="learning-pdf-name">{fileName}</p>}
       {retry && (
-        <button type="button" disabled={busy || disabled} onClick={() => void run()}>
-          Recuperar carga del PDF
-        </button>
+        <div className="learning-actions">
+          <button type="button" disabled={busy || disabled || checking} onClick={() => void run()}>
+            Continuar con el PDF
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              if (current.current) return;
+              clear();
+              setFileName('');
+              notice('Adjunto pendiente descartado.');
+            }}
+          >
+            Descartar adjunto pendiente
+          </button>
+        </div>
       )}
-      <p role="status">{message}</p>
+      <p role="status">
+        {inDraft
+          ? revision
+            ? 'PDF guardado en la revisión ' + revision + '.'
+            : 'PDF incorporado al borrador. Falta confirmar el guardado.'
+          : message}
+      </p>
     </div>
   );
 }
 
 export function LearningPdfDownload({
   title,
+  disabled = false,
   download,
 }: {
   title: string;
+  disabled?: boolean;
   download: () => Promise<unknown>;
 }) {
   const [busy, wait] = useState(false);
@@ -204,7 +303,7 @@ export function LearningPdfDownload({
     <>
       <button
         type="button"
-        disabled={busy}
+        disabled={busy || disabled}
         onClick={async () => {
           wait(true);
           fail(false);

@@ -9,6 +9,7 @@ import { detail, LearningSession, statusOf, summary, type Transport } from './le
 import { z } from 'zod';
 import './learning.css';
 const Editor = lazy(() => import('./LearningEditor'));
+const allowOperation = () => true;
 const list = summary.extend({ title: z.string() }).array().max(20);
 type Item = z.infer<typeof list>[number];
 export default function LearningClasses({
@@ -16,21 +17,26 @@ export default function LearningClasses({
   send,
   guard,
   blocked,
+  checking = false,
+  canOperate = allowOperation,
   pdfMaterials,
 }: {
   activity: number;
   send: Transport;
   guard: RefObject<LearningExitGuard | null>;
   blocked: boolean;
+  checking?: boolean;
+  canOperate?: () => boolean;
   pdfMaterials?: boolean;
 }) {
-  const { confirm, dialog, close: closeDialog } = useLearningConfirmation();
+  const { confirm, dialog, close: closeDialog } = useLearningConfirmation(checking);
   const unavailable = useRef(blocked);
-  unavailable.current = blocked;
+  unavailable.current = blocked || checking;
   useEffect(() => {
     if (blocked) closeDialog();
   }, [blocked, closeDialog]);
   const uploading = useRef(false);
+  const pdfPending = useRef(false);
   const [pdfUploading, setPdfUploading] = useState(false);
   const [maintenance, manage] = useState(false);
   const maintenanceGuard = useRef<(() => boolean) | null>(null);
@@ -53,6 +59,7 @@ export default function LearningClasses({
   const end = useCallback(() => {
     token.current++;
     uploading.current = false;
+    pdfPending.current = false;
     current.current?.close();
     current.current = undefined;
     release.current?.();
@@ -70,7 +77,7 @@ export default function LearningClasses({
   }, []);
   useEffect(() => {
     let active = true;
-    if (session || denied) return;
+    if (session || denied || blocked || checking || !online) return;
     wait(true);
     notice('');
     void send('classlist', { activity, after })
@@ -79,7 +86,11 @@ export default function LearningClasses({
           const page = list.parse(raw);
           if (page.some((i) => i.activity !== activity || i.deleted))
             throw Error('Listado inesperado');
-          setItems((old) => (after ? [...old, ...page] : page));
+          setItems((old) =>
+            after
+              ? [...old.filter((item) => !page.some(({ id }) => id === item.id)), ...page]
+              : page,
+          );
           next(page.length === 20);
         }
       })
@@ -95,7 +106,7 @@ export default function LearningClasses({
     return () => {
       active = false;
     };
-  }, [activity, after, cycle, session, send, denied]);
+  }, [activity, after, cycle, session, send, denied, blocked, checking, online]);
   useEffect(() => {
     guard.current = (proceed) => {
       if (uploading.current) {
@@ -103,22 +114,26 @@ export default function LearningClasses({
         return false;
       }
       if (maintenanceGuard.current && !maintenanceGuard.current()) return false;
-      if (!current.current?.protected) return true;
-      if (current.current.busy || current.current.pending) {
+      const pendingPdf = pdfPending.current;
+      if (!current.current?.protected && !pendingPdf) return true;
+      if (current.current?.busy || current.current?.pending) {
         notice('Esperá la confirmación o consultá el recibo antes de salir.');
         return false;
       }
       const editing = current.current;
       confirm({
         title: 'Descartar cambios',
-        detail:
-          'Se perderán los cambios locales. Para guardarlos, volvé al editor y elegí Guardar.',
+        detail: pendingPdf
+          ? 'Si salís, se descartarán el PDF pendiente y los cambios locales. Elegí Volver para retomar el adjunto.'
+          : 'Se perderán los cambios locales. Para guardarlos, volvé al editor y elegí Guardar.',
         sensitive: true,
         action: () => {
           if (
             current.current !== editing ||
-            editing.busy ||
-            editing.pending ||
+            editing?.busy ||
+            editing?.pending ||
+            uploading.current ||
+            (pdfPending.current && !pendingPdf) ||
             unavailable.current
           ) {
             notice('Esperá la confirmación o consultá el recibo antes de salir.');
@@ -130,7 +145,7 @@ export default function LearningClasses({
       return false;
     };
     const warn = (event: BeforeUnloadEvent) => {
-      if (current.current?.protected || uploading.current) {
+      if (current.current?.protected || uploading.current || pdfPending.current) {
         event.preventDefault();
         event.returnValue = '';
       }
@@ -182,10 +197,12 @@ export default function LearningClasses({
   const draft = session?.draft;
   const canAutosave = session?.canAutosave;
   useEffect(() => {
-    if (!session || !canAutosave || !online || blocked) return;
-    const timer = setTimeout(() => void session.run('save'), 3000);
+    if (!session || !canAutosave || !online || blocked || checking) return;
+    const timer = setTimeout(() => {
+      if (canOperate()) void session.run('save');
+    }, 3000);
     return () => clearTimeout(timer);
-  }, [draft, session, canAutosave, online, blocked]);
+  }, [draft, session, canAutosave, online, blocked, checking, canOperate]);
   function requestBack() {
     const proceed = () => back();
     if (guard.current?.(proceed) !== false) proceed();
@@ -193,6 +210,8 @@ export default function LearningClasses({
   function confirmAction(action: 'publish' | 'withdraw' | 'cancel', title: string, detail: string) {
     if (action === 'publish' && uploading.current) return;
     const intent = session?.pending;
+    const revision = session?.row?.revision;
+    const content = session?.draft;
     confirm({
       title,
       detail,
@@ -206,9 +225,13 @@ export default function LearningClasses({
           !navigator.onLine ||
           session.busy ||
           session.pending !== intent ||
+          revision !== session.row?.revision ||
+          (action === 'publish' && content !== session.draft) ||
           (action !== 'cancel' && session.conflict)
-        )
+        ) {
+          notice('La clase cambió o el acceso está en espera. Revisá y confirmá de nuevo.');
           return;
+        }
         void session.run(action);
       },
     });
@@ -258,6 +281,7 @@ export default function LearningClasses({
         </button>
         <LearningMaintenance
           blocked={blocked}
+          checking={checking}
           activity={activity}
           send={send}
           guard={maintenanceGuard}
@@ -268,10 +292,10 @@ export default function LearningClasses({
   if (!session || !draft)
     return (
       <section className="fac-card learning">
-        <button disabled={loading || blocked} onClick={() => manage(true)}>
+        <button disabled={loading || blocked || checking} onClick={() => manage(true)}>
           Historial y papelera
         </button>
-        <button disabled={loading || blocked} onClick={() => void open()}>
+        <button disabled={loading || blocked || checking} onClick={() => void open()}>
           Crear clase
         </button>
         <p role="status">
@@ -279,11 +303,12 @@ export default function LearningClasses({
             (loading ? 'Cargando clases…' : !items.length ? 'Todavía no hay clases.' : '')}
         </p>
         {message && <button onClick={() => reload((n) => n + 1)}>Reintentar</button>}
-        <ul>
+        <ul className="learning-class-list">
           {items.map((i) => (
-            <li key={i.id}>
-              <button disabled={loading || blocked} onClick={() => void open(i.id)}>
-                Clase {i.number} · {i.title}
+            <li key={i.id} className="learning-class-item">
+              <button disabled={loading || blocked || checking} onClick={() => void open(i.id)}>
+                <span>Clase {i.number} · </span>
+                <strong>{i.title}</strong>
               </button>{' '}
               {i.blocked ? 'Bloqueada' : i.publishedVersion ? 'Publicada' : 'Borrador'}
             </li>
@@ -313,6 +338,8 @@ export default function LearningClasses({
         {session.row && ' · Revisión ' + session.row.revision}
       </p>
       <p role="status">
+        {checking &&
+          'Verificando acceso. Podés seguir editando. Las operaciones esperan la confirmación. '}
         {blocked && 'Edición pausada mientras se verifica el acceso. '}
         {!online ? 'Sin conexión. ' : ''}
         {session.busy
@@ -368,7 +395,11 @@ export default function LearningClasses({
               />
             </label>
             {'pdfId' in m ? (
-              <LearningPdfDownload title={m.title} download={() => download(m.pdfId)} />
+              <LearningPdfDownload
+                title={m.title}
+                disabled={checking || !online}
+                download={() => download(m.pdfId)}
+              />
             ) : (
               <label>
                 Enlace HTTPS
@@ -409,6 +440,18 @@ export default function LearningClasses({
               key={classId}
               target={{ activity, id: classId }}
               send={send}
+              checking={checking}
+              canOperate={canOperate}
+              contains={(id) =>
+                draft.materials.some((material) => 'pdfId' in material && material.pdfId === id)
+              }
+              savedAt={(id) =>
+                session.confirmed.materials.some(
+                  (material) => 'pdfId' in material && material.pdfId === id,
+                )
+                  ? session.row?.revision
+                  : undefined
+              }
               disabled={
                 blocked ||
                 !online ||
@@ -416,19 +459,22 @@ export default function LearningClasses({
                 session.conflict ||
                 draft.materials.length >= 50
               }
+              onPending={(value) => {
+                pdfPending.current = value;
+              }}
               onBusy={(value) => {
                 uploading.current = value;
                 setPdfUploading(value);
               }}
               add={(material) => {
-                if (current.current !== session || unavailable.current) return;
+                if (current.current !== session) return 'obsolete';
+                if (unavailable.current || !canOperate()) return 'waiting';
                 const materials = session.draft.materials;
-                if (materials.some((v) => 'pdfId' in v && v.pdfId === material.pdfId)) return;
-                if (materials.length >= 50) {
-                  notice('La clase ya tiene 50 materiales.');
-                  return;
-                }
+                if (materials.some((v) => 'pdfId' in v && v.pdfId === material.pdfId))
+                  return 'attached';
+                if (materials.length >= 50) return 'full';
                 session.edit({ ...session.draft, materials: [...materials, material] });
+                return 'attached';
               }}
             />
           ) : (
@@ -441,9 +487,24 @@ export default function LearningClasses({
       </button>
       {preview && parsed.success && <LearningPreview value={parsed.data} download={download} />}
       <fieldset
-        disabled={blocked || session.busy || !online || !!session.pending || session.conflict}
+        disabled={
+          blocked || checking || session.busy || !online || !!session.pending || session.conflict
+        }
       >
         <legend>Acciones</legend>
+        <p className="learning-save-status" role="status">
+          {checking
+            ? 'Verificando acceso…'
+            : session.busy
+              ? 'Guardando…'
+              : session.pending
+                ? 'Guardado sin confirmar.'
+                : session.dirty
+                  ? 'Cambios pendientes.'
+                  : session.row
+                    ? 'Guardado · revisión ' + session.row.revision
+                    : 'Borrador nuevo'}
+        </p>
         <button disabled={!parsed.success} onClick={() => void session.run('save')}>
           Guardar
         </button>
@@ -471,7 +532,7 @@ export default function LearningClasses({
       </fieldset>
       {session.pending && (
         <button
-          disabled={blocked || !online || session.busy}
+          disabled={blocked || checking || !online || session.busy}
           onClick={() => void session.run('resolve')}
         >
           Consultar recibo y completar operación
@@ -481,13 +542,13 @@ export default function LearningClasses({
         <>
           <p>Operación {session.pending.operation}</p>
           <button
-            disabled={blocked || !online || session.busy}
+            disabled={blocked || checking || !online || session.busy}
             onClick={() => void session.run('register')}
           >
             Recuperar registro sin ejecutar
           </button>
           <button
-            disabled={blocked || !online || session.busy}
+            disabled={blocked || checking || !online || session.busy}
             onClick={() =>
               confirmAction(
                 'cancel',
@@ -499,7 +560,7 @@ export default function LearningClasses({
             Cancelar intención
           </button>
           <button
-            disabled={blocked || !online || session.busy}
+            disabled={blocked || checking || !online || session.busy}
             onClick={() => void session.run('verify')}
           >
             Verificar si la intención todavía puede aplicarse

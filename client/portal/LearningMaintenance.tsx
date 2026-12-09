@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { z } from 'zod';
 import { learningContent } from '../../shared/learning';
@@ -32,6 +32,7 @@ export function LearningMaintenance({
   protection,
   onBusy,
   blocked = false,
+  checking = false,
 }: {
   send: Transport;
   activity?: number;
@@ -39,11 +40,12 @@ export function LearningMaintenance({
   revoked: () => void;
   protection?: (active: boolean) => void;
   blocked?: boolean;
+  checking?: boolean;
   onBusy?: (active: boolean) => void;
 }) {
-  const { confirm, dialog, close } = useLearningConfirmation();
+  const { confirm, dialog, close } = useLearningConfirmation(checking);
   const unavailable = useRef(blocked);
-  unavailable.current = blocked;
+  unavailable.current = blocked || checking;
   useEffect(() => {
     if (blocked) close();
   }, [blocked, close]);
@@ -144,6 +146,13 @@ export function LearningMaintenance({
     show(undefined);
     history([]);
   }
+  const initialLoad = useEffectEvent(() => void run(() => load(false)));
+  const started = useRef(false);
+  useEffect(() => {
+    if (!admin || started.current || blocked || checking) return;
+    started.current = true;
+    initialLoad();
+  }, [admin, blocked, checking]);
   async function browse(row: Item, before?: number) {
     const result = z
       .object({ version: z.number().int().positive() })
@@ -330,7 +339,15 @@ export function LearningMaintenance({
     <section className="learning learning-maintenance">
       {dialog}
       <h3>Historial y recuperación de clases</h3>
-      <p role="status">{busy ? 'Procesando…' : message}</p>
+      <p role="status">
+        {blocked || checking
+          ? 'Acciones en espera de disponibilidad.'
+          : busy
+            ? loaded
+              ? 'Procesando…'
+              : 'Cargando clases activas…'
+            : message}
+      </p>
       <fieldset disabled={busy || !!pending.current}>
         <legend>Clases</legend>
         <div className="learning-actions" role="group" aria-label="Listado">
