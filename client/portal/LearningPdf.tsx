@@ -236,10 +236,11 @@ export function LearningPdfPicker({
   return (
     <div className="learning-material learning-pdf-picker">
       <label className="learning-pdf-control">
-        <span>Seleccionar PDF (hasta 10 MiB)</span>
+        <span>Adjuntar PDF</span>
         <input
           type="file"
           accept="application/pdf,.pdf"
+          aria-label="Adjuntar PDF (hasta 10 MiB)"
           disabled={busy || disabled || retry}
           onChange={(e) => {
             const file = e.currentTarget.files?.[0];
@@ -280,7 +281,7 @@ export function LearningPdfPicker({
       <p role="status">
         {inDraft
           ? revision
-            ? 'PDF guardado en la revisión ' + revision + '.'
+            ? 'PDF guardado.'
             : 'PDF incorporado al borrador. Falta confirmar el guardado.'
           : message}
       </p>
@@ -291,10 +292,12 @@ export function LearningPdfPicker({
 export function LearningPdfDownload({
   title,
   disabled = false,
+  compact = false,
   download,
 }: {
   title: string;
   disabled?: boolean;
+  compact?: boolean;
   download: () => Promise<unknown>;
 }) {
   const [busy, wait] = useState(false);
@@ -304,6 +307,7 @@ export function LearningPdfDownload({
       <button
         type="button"
         disabled={busy || disabled}
+        aria-label={compact ? 'Descargar PDF ' + title : undefined}
         onClick={async () => {
           wait(true);
           fail(false);
@@ -328,7 +332,7 @@ export function LearningPdfDownload({
           }
         }}
       >
-        {busy ? 'Descargando…' : 'Descargar PDF · ' + title}
+        {busy ? 'Descargando…' : compact ? title : 'Descargar PDF · ' + title}
       </button>
       {failed && <p role="status">No se pudo descargar el PDF.</p>}
     </>

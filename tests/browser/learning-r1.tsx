@@ -156,24 +156,27 @@ async function validate() {
   if (document.activeElement !== field || field.selectionStart !== 1 || field.selectionEnd !== 3)
     throw Error('Revalidation interrupted selection');
   if (field.matches(':disabled')) throw Error('Revalidation disabled the editor');
-  if (button('Guardar')) throw Error('Revalidation allowed a protected action');
+  if (button('Publicar clase')) throw Error('Revalidation allowed a protected action');
+  if (document.querySelector('.learning-feedback')?.textContent?.trim())
+    throw Error('Revalidation inserted an inline notice above the editor');
   grant();
   workspaceBarrier = undefined;
   await pause(80);
   pass('R2 · conserva selección y bloquea el guardado durante la comprobación');
   saveMode = 'delay';
   setInput(field, 'First');
-  await click('Guardar');
-  await until('delayed save', () => finish);
+  await until('delayed autosave', () => finish);
   setInput(field, 'Later');
   await pause(100);
   saveMode = 'normal';
   finish!();
   await until(
     'second autosave without revision change',
-    () => saves === 2 && document.body.textContent?.includes('Sin cambios pendientes.'),
+    () => saves === 2 && !document.querySelector('.learning-feedback')?.textContent?.trim(),
   );
   if (field.value !== 'Later') throw Error('lost edit');
+  if (button('Guardar ahora') || button('Reintentar guardado'))
+    throw Error('Clean editor still exposes a save action');
   pass('002 · segunda escritura automática, revisión 1');
   saveMode = 'reject';
   setInput(field, 'Local');
@@ -190,7 +193,7 @@ async function validate() {
         field === title() &&
         field.value === 'Local' &&
         field.matches(':disabled') === (code !== 200) &&
-        (code === 200 || !button('Guardar')),
+        (code === 200 || !button('Reintentar guardado')),
     );
     await pause(100);
     if (field !== title() || field.matches(':disabled') !== (code !== 200))
@@ -267,9 +270,8 @@ async function validate() {
   if (exits || field.value !== 'Pending') throw Error('discard cancellation lost draft');
   pass('UX-03 · salida cancelada conserva borrador y foco');
   await click('Renovar');
-  await until('renew dirty', () => renewals === 1 && !!button('Guardar'));
+  await until('renew dirty', () => renewals === 1 && !field.matches(':disabled'));
   if (field !== title() || field.value !== 'Pending') throw Error('lost dirty delegation');
-  await click('Guardar');
   await until('pending receipt', () => button('Consultar recibo y completar operación'));
   await click('Salir del control delegado');
   if (exits || field !== title()) throw Error('exit crossed pending write');

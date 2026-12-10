@@ -123,6 +123,7 @@ export class LearningSession {
   edit(draft: LearningContent) {
     if (!this.closed && !this.denied) {
       this.draft = draft;
+      if (!this.pending && !this.conflict && !this.busy) this.message = '';
       this.notify();
     }
   }

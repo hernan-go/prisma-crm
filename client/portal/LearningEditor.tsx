@@ -7,8 +7,9 @@ import {
   ListOrdered,
   Link2,
   Unlink2,
-  Undo2,
-  Redo2,
+  Heading1,
+  Heading2,
+  Pilcrow,
 } from 'lucide-react';
 import { Editor } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
@@ -152,44 +153,15 @@ export default function LearningEditor({
   return (
     <section aria-label="Editor visual">
       <div className="learning-tools" role="group" aria-label="Formato">
-        <label>
-          Formato de párrafo
-          <select
-            disabled={!editor}
-            value={
-              editor?.isActive('heading', { level: 1 })
-                ? 'title'
-                : editor?.isActive('heading', { level: 2 })
-                  ? 'subtitle'
-                  : editor?.isActive('heading', { level: 3 })
-                    ? 'historical'
-                    : 'paragraph'
-            }
-            onChange={(e) => {
-              const format = e.target.value;
-              if (format === 'title' || format === 'subtitle')
-                chain()
-                  ?.setHeading({ level: format === 'title' ? 1 : 2 })
-                  .run();
-              if (format === 'paragraph') chain()?.setParagraph().run();
-            }}
-          >
-            <option value="paragraph">Párrafo</option>
-            <option value="title">Título</option>
-            <option value="subtitle">Subtítulo</option>
-            {editor?.isActive('heading', { level: 3 }) && (
-              <option value="historical" disabled>
-                Encabezado histórico
-              </option>
-            )}
-          </select>
-        </label>
         <div className="learning-tool-buttons">
           {(
             [
               ['Negrita', BoldIcon, 'bold', () => chain()?.toggleBold().run()],
               ['Cursiva', ItalicIcon, 'italic', () => chain()?.toggleItalic().run()],
               ['Subrayado', UnderlineIcon, 'underline', () => chain()?.toggleUnderline().run()],
+              ['Párrafo', Pilcrow, 'paragraph', () => chain()?.setParagraph().run()],
+              ['Título', Heading1, { level: 1 }, () => chain()?.setHeading({ level: 1 }).run()],
+              ['Subtítulo', Heading2, { level: 2 }, () => chain()?.setHeading({ level: 2 }).run()],
               ['Viñetas', List, 'bulletList', () => chain()?.toggleBulletList().run()],
               ['Numeración', ListOrdered, 'orderedList', () => chain()?.toggleOrderedList().run()],
               [
@@ -198,8 +170,6 @@ export default function LearningEditor({
                 null,
                 () => chain()?.extendMarkRange('link').unsetLink().run(),
               ],
-              ['Deshacer', Undo2, null, () => chain()?.undo().run()],
-              ['Rehacer', Redo2, null, () => chain()?.redo().run()],
             ] as const
           ).map(([label, Icon, mark, run]) => (
             <button
@@ -208,7 +178,17 @@ export default function LearningEditor({
               disabled={!editor}
               aria-label={label}
               title={label}
-              aria-pressed={mark === null ? undefined : (editor?.isActive(mark) ?? false)}
+              aria-pressed={
+                mark === null
+                  ? undefined
+                  : ((typeof mark === 'string'
+                      ? editor?.isActive(mark)
+                      : editor?.isActive('heading', mark)) ?? false)
+              }
+              onPointerDown={(event) => {
+                // Keep the live editor selection when a touch or click applies a mark.
+                if (event.isPrimary && event.button === 0) event.preventDefault();
+              }}
               onClick={run}
             >
               <Icon size={20} aria-hidden="true" />
