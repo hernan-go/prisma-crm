@@ -472,6 +472,7 @@ export function LearningMaintenance({
             {preview && (
               <LearningPreview
                 value={preview}
+                number={focus.number}
                 download={(materialId) =>
                   call('download', { activity: focus.activity, id: focus.id, materialId })
                 }

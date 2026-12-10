@@ -558,17 +558,29 @@
   margin: 0;
 }
 
-@media (prefers-color-scheme: dark) {
-  .fac-login.facilitator-access {
-    color-scheme: dark;
-    --login-paper: #30373b;
-    --login-ink: #f1f1ec;
-    --login-border: #657178;
-    --login-primary: #d9c8ea;
-    --login-primary-ink: #33283c;
-    --login-focus: #d7c8ff;
-    --login-accent: #48405f;
-  }
+:root:has(.fac-login[data-theme='dark']) {
+  color-scheme: dark;
+  background: #202628;
+}
+
+:root:has(.fac-login[data-theme='light']) {
+  color-scheme: light;
+  background: #f3f5f3;
+}
+
+.fac-login.facilitator-access[data-theme='dark'] {
+  color-scheme: dark;
+  --login-paper: #30373b;
+  --login-ink: #f1f1ec;
+  --login-border: #657178;
+  --login-primary: #d9c8ea;
+  --login-primary-ink: #33283c;
+  --login-focus: #d7c8ff;
+  --login-accent: #48405f;
+}
+
+.fac-login-logo[hidden] {
+  display: none;
 }
 
 .fac-drawer {

@@ -41,7 +41,39 @@ if (withdrawal) {
     authority = false;
   });
 }
+if (new URLSearchParams(location.search).has('r42')) {
+  for (const number of [7, 19]) {
+    const id = crypto.randomUUID();
+    const title =
+      'Una clase con un título extenso sobre prácticas y herramientas para cuidar los datos personales en internet';
+    const materials = [
+      { title: 'Guía externa', url: 'https://example.org/guia' },
+      {
+        title:
+          'Material complementario de seguridad digital y prevención de fraudes para facilitadores.pdf',
+        pdfId: crypto.randomUUID(),
+      },
+      ...(number === 19
+        ? [{ title: 'Ejercicios para la próxima clase.pdf', pdfId: crypto.randomUUID() }]
+        : []),
+    ];
+    items.set(id, {
+      id,
+      activity: 1,
+      number,
+      revision: 2,
+      blocked: false,
+      deleted: false,
+      version: 1,
+      changed: false,
+      publishedVersion: number === 7 ? 1 : null,
+      title,
+      draft: { format: 1, title, description: 'Descripción de laboratorio', blocks: [], materials },
+    });
+  }
+}
 const send: Transport = async (action, body) => {
+  if (action === 'classdownload') return new Blob(['%PDF-1.7'], { type: 'application/pdf' });
   if (action === 'classupload') {
     document.documentElement.dataset.pdfStarted = 'true';
     await waitForEvent('learning-qa-finish-pdf');

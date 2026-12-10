@@ -6,6 +6,11 @@ import type {
 } from '../../shared/facilitator-workspace';
 import { WhatsAppLink } from '../WhatsAppLink';
 import './facilitator-workspace.css';
+import {
+  migrateFacilitatorTheme,
+  readFacilitatorTheme,
+  writeFacilitatorTheme,
+} from './facilitator-theme';
 
 import type { LearningExitGuard } from './LearningConfirm';
 import type { MouseEvent } from 'react';
@@ -25,14 +30,6 @@ type AgendaState = {
   data?: FacilitatorAgenda;
   error?: 'denied' | 'failed';
 };
-
-function savedTheme(key: string) {
-  try {
-    return localStorage.getItem(key) === 'dark' ? 'dark' : 'light';
-  } catch {
-    return 'light';
-  }
-}
 
 export function FacilitatorWorkspace({
   profile,
@@ -67,8 +64,10 @@ export function FacilitatorWorkspace({
   const [selectedDay, selectDay] = useState<number>();
   const [result, setResult] = useState<AgendaState>();
   const [attempt, retry] = useState(0);
-  const themeKey = `oberon:facilitator:theme:${actor}`;
-  const [theme, setTheme] = useState(() => savedTheme(themeKey));
+  const [theme, setTheme] = useState(() => readFacilitatorTheme(actor));
+  useEffect(() => {
+    migrateFacilitatorTheme(actor);
+  }, [actor]);
   const [themeWarning, setThemeWarning] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
   const drawerTrigger = useRef<HTMLButtonElement>(null);
@@ -85,8 +84,9 @@ export function FacilitatorWorkspace({
   const shifts = (agenda?.groups.filter((group) => group.day === day) ?? []).sort(
     (first, second) => first.start.localeCompare(second.start) || first.id - second.id,
   );
-  const participantCount = new Set(shifts.flatMap((shift) => shift.participants.map(({ id }) => id)))
-    .size;
+  const participantCount = new Set(
+    shifts.flatMap((shift) => shift.participants.map(({ id }) => id)),
+  ).size;
   const logo = globalThis.document?.querySelector<HTMLLinkElement>(
     'link[rel="apple-touch-icon"]',
   )?.href;
@@ -162,7 +162,7 @@ export function FacilitatorWorkspace({
     const next = theme === 'light' ? 'dark' : 'light';
     setTheme(next);
     try {
-      localStorage.setItem(themeKey, next);
+      writeFacilitatorTheme(next);
       setThemeWarning(false);
     } catch {
       setThemeWarning(true);

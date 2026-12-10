@@ -3,8 +3,10 @@ import type { LearningContent } from '../../shared/learning';
 export function LearningPreview({
   value,
   download,
+  number,
 }: {
   value: LearningContent;
+  number?: number;
   download?: (id: string) => Promise<unknown>;
 }) {
   function inline(
@@ -24,6 +26,8 @@ export function LearningPreview({
       );
     });
   }
+  const links = value.materials.filter((material) => 'url' in material);
+  const pdfs = value.materials.filter((material) => 'pdfId' in material);
   return (
     <article className="learning-preview">
       <h2>{value.title}</h2>
@@ -45,23 +49,38 @@ export function LearningPreview({
       {value.materials.length > 0 && (
         <section>
           <h3>Materiales</h3>
-          <ul>
-            {value.materials.map((m, i) => (
-              <li key={i}>
-                {'pdfId' in m ? (
-                  download ? (
-                    <LearningPdfDownload title={m.title} download={() => download(m.pdfId)} />
-                  ) : (
-                    m.title + ' · PDF institucional'
-                  )
-                ) : (
-                  <a href={m.url} target="_blank" rel="noopener noreferrer">
-                    {m.title}
+          {links.length > 0 && (
+            <ul>
+              {links.map((link, index) => (
+                <li key={index}>
+                  <a href={link.url} target="_blank" rel="noopener noreferrer">
+                    {link.title}
                   </a>
-                )}
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          )}
+          {pdfs.length > 0 && (
+            <div className="learning-preview-pdfs">
+              {pdfs.map((pdf, index) => (
+                <div key={pdf.pdfId}>
+                  {download ? (
+                    <LearningPdfDownload
+                      title={pdf.title}
+                      label={
+                        'Descargar PDF' +
+                        (number === undefined ? '' : ' clase ' + number) +
+                        (pdfs.length > 1 ? ' (' + (index + 1) + ')' : '')
+                      }
+                      download={() => download(pdf.pdfId)}
+                    />
+                  ) : (
+                    pdf.title + ' · PDF institucional'
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
     </article>

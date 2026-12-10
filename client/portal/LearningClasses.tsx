@@ -350,7 +350,7 @@ export default function LearningClasses({
                 disabled={loading || blocked || checking}
                 onClick={() => void open(i.id)}
               >
-                <span>Clase {i.number}</span> <strong>{i.title}</strong>
+                Clase {i.number}
               </button>
               <div className="learning-class-meta">
                 <span
@@ -443,15 +443,29 @@ export default function LearningClasses({
       <fieldset className="learning-draft" aria-label="Borrador" disabled={blocked} inert={blocked}>
         <label className="learning-title">
           <span className="learning-section-label">Título de la clase</span>
-          <input
-            maxLength={240}
-            value={draft.title}
-            onChange={(e) => session.edit({ ...draft, title: e.target.value })}
-          />
+          <span className="learning-autogrow" data-content={draft.title}>
+            <textarea
+              maxLength={240}
+              value={draft.title}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault();
+              }}
+              onChange={(event) => {
+                const field = event.currentTarget;
+                const title = field.value.replace(/[\n\r]/g, ' ');
+                if (title !== field.value) {
+                  const { selectionStart, selectionEnd, selectionDirection } = field;
+                  field.value = title;
+                  field.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+                }
+                session.edit({ ...draft, title });
+              }}
+            />
+          </span>
         </label>
         <label>
           <span className="learning-section-label">Descripción</span>
-          <span className="learning-description" data-content={draft.description}>
+          <span className="learning-autogrow" data-content={draft.description}>
             <textarea
               maxLength={4000}
               value={draft.description}
@@ -516,8 +530,14 @@ export default function LearningClasses({
                     <p className="learning-link-result" id={feedbackId}>
                       <CircleCheck size={16} aria-hidden="true" />
                       <span>
-                        Resultado normalizado <br />
-                        {normalized}
+                        {material.url === normalized ? (
+                          'Enlace válido'
+                        ) : (
+                          <>
+                            Se guardará como <br />
+                            {normalized}
+                          </>
+                        )}
                       </span>
                     </p>
                   )}
@@ -709,7 +729,7 @@ export default function LearningClasses({
         )}
       </fieldset>
       {preview && parsed.success && !blocked && (
-        <LearningPreview value={parsed.data} download={download} />
+        <LearningPreview value={parsed.data} number={session.row?.number} download={download} />
       )}
       {session.pending && (
         <button
@@ -766,7 +786,7 @@ export default function LearningClasses({
       {remote && (
         <section>
           <h3>Versión del servidor · revisión {remote.revision}</h3>
-          <LearningPreview value={remote.draft} download={download} />
+          <LearningPreview value={remote.draft} number={remote.number} download={download} />
           <button
             disabled={blocked}
             onClick={() => {

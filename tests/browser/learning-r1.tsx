@@ -21,11 +21,13 @@ const button = (label: string) =>
     (b) => b.textContent?.trim() === label && !b.matches(':disabled'),
   );
 const click = async (label: string) => (await until(label, () => button(label))).click();
-function setInput(input: HTMLInputElement, value: string) {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+function setInput(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const fieldType = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
+  Object.getOwnPropertyDescriptor(fieldType.prototype, 'value')!.set!.call(input, value);
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
-const title = () => document.querySelector<HTMLInputElement>('input[maxlength="240"]') ?? undefined;
+const title = () =>
+  document.querySelector<HTMLTextAreaElement>('.learning-title textarea') ?? undefined;
 const id = crypto.randomUUID(),
   actor = crypto.randomUUID(),
   owner = crypto.randomUUID(),
@@ -53,20 +55,34 @@ const agendaActivities = [
 const sharedPerson = { id: 7, name: 'Persona compartida QA', phone: '5491100000000' };
 const agendaGroups = {
   1: [
-    { id: 10, day: 3, start: '09:00:00', end: '10:00:00', participants: [
-      { id: 1, name: 'Persona grupal A', phone: '5491100000001' },
-      { id: 2, name: 'Persona grupal B', phone: null },
-    ] },
+    {
+      id: 10,
+      day: 3,
+      start: '09:00:00',
+      end: '10:00:00',
+      participants: [
+        { id: 1, name: 'Persona grupal A', phone: '5491100000001' },
+        { id: 2, name: 'Persona grupal B', phone: null },
+      ],
+    },
   ],
   2: [
     { id: 25, day: 3, start: '11:00:00', end: '12:00:00', participants: [] },
     { id: 24, day: 3, start: '10:00:00', end: '11:00:00', participants: [sharedPerson] },
-    { id: 26, day: 5, start: '15:00:00', end: '16:00:00', participants: [
-      { id: 3, name: 'Persona viernes QA', phone: null },
-    ] },
-    { id: 21, day: 3, start: '08:00:00', end: '09:00:00', participants: [
-      { id: 4, name: 'Persona individual A', phone: null },
-    ] },
+    {
+      id: 26,
+      day: 5,
+      start: '15:00:00',
+      end: '16:00:00',
+      participants: [{ id: 3, name: 'Persona viernes QA', phone: null }],
+    },
+    {
+      id: 21,
+      day: 3,
+      start: '08:00:00',
+      end: '09:00:00',
+      participants: [{ id: 4, name: 'Persona individual A', phone: null }],
+    },
     { id: 22, day: 3, start: '09:00:00', end: '10:00:00', participants: [sharedPerson] },
   ],
   3: [],
@@ -129,7 +145,11 @@ function mockRequest(action: string, body: Record<string, unknown>, headers: Hea
     case 'agenda': {
       if (authority !== 200) return new Response(null, { status: authority });
       const activity = body.activity === 1 ? 1 : body.activity === 2 ? 2 : 3;
-      return Response.json({ groups: agendaOnly ? agendaGroups[activity] : [], year: 2026, month: 12 });
+      return Response.json({
+        groups: agendaOnly ? agendaGroups[activity] : [],
+        year: 2026,
+        month: 12,
+      });
     }
     case 'classlist':
       return Response.json([{ ...row, title: draft.title }]);
@@ -161,7 +181,7 @@ function mockRequest(action: string, body: Record<string, unknown>, headers: Hea
 }
 async function openClass() {
   await click('Clases');
-  await click('Clase 1 Initial');
+  await click('Clase 1');
   return until('title', title);
 }
 async function validate() {

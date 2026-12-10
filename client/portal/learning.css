@@ -282,10 +282,6 @@
   border-color: var(--focus);
 }
 
-.learning-class-open strong {
-  font-size: 0.875em;
-}
-
 .learning-class-meta {
   display: flex;
   justify-content: space-between;
@@ -459,21 +455,28 @@
   font-weight: 400;
 }
 
+.learning-document {
+  --learning-editable: #f0f0ed;
+}
+
+.fac-workspace[data-theme='dark'] .learning-document {
+  --learning-editable: #363e42;
+}
+
 .learning-document .learning-draft :is(input:not([type='file']), textarea),
 .learning-document .tiptap {
   border: 1px solid transparent;
   border-radius: 0.3rem;
-  background: transparent;
+  background: var(--learning-editable);
   color: var(--ink);
   padding: 0.35rem 0.4rem;
 }
 
 .learning-document .learning-draft :is(input:not([type='file']), textarea) {
-  border-block-end-color: var(--border);
   font-size: 1rem;
 }
 
-.learning-document .learning-draft .learning-title input {
+.learning-document .learning-draft .learning-title textarea {
   font-size: 1rem;
   font-weight: 700;
 }
@@ -492,14 +495,18 @@
   background: #41484c;
 }
 
-.learning-description {
+.learning-autogrow {
   display: grid;
   min-inline-size: 0;
   font-size: 1rem;
 }
 
-.learning-description::after,
-.learning-document .learning-description textarea {
+.learning-title .learning-autogrow {
+  font-weight: 700;
+}
+
+.learning-autogrow::after,
+.learning-document .learning-autogrow textarea {
   grid-area: 1 / 1;
   min-inline-size: 0;
   min-block-size: 44px;
@@ -511,13 +518,13 @@
   overflow-wrap: anywhere;
 }
 
-.learning-description::after {
+.learning-autogrow::after {
   content: attr(data-content) ' ';
   visibility: hidden;
   pointer-events: none;
 }
 
-.learning-document .learning-description textarea {
+.learning-document .learning-autogrow textarea {
   resize: none;
   overflow: hidden;
 }
@@ -719,4 +726,33 @@
 
 .fac-workspace[data-theme='dark'] :is(.learning-pdf-saved, .learning-link-result svg) {
   color: #a8e5bc;
+}
+
+.learning-document .learning-pdf-summary {
+  align-items: flex-start;
+  padding-block-start: 0.4rem;
+}
+
+.learning-document .learning-pdf-summary > div {
+  flex: 1;
+}
+
+.learning-pdf-extension {
+  white-space: nowrap;
+}
+
+.learning-preview-pdfs {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  margin-block-start: 0.75rem;
+}
+
+.learning .learning-preview-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-block-size: 44px;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
 }

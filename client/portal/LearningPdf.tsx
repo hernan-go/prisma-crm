@@ -1,4 +1,4 @@
-import { Paperclip } from 'lucide-react';
+import { Download, Paperclip } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { learningId, maxLearningPdf } from '../../shared/learning';
@@ -303,11 +303,13 @@ export function LearningPdfDownload({
   title,
   disabled = false,
   compact = false,
+  label,
   download,
 }: {
   title: string;
   disabled?: boolean;
   compact?: boolean;
+  label?: string;
   download: () => Promise<unknown>;
 }) {
   const [busy, wait] = useState(false);
@@ -317,7 +319,9 @@ export function LearningPdfDownload({
       <button
         type="button"
         disabled={busy || disabled}
-        aria-label={compact ? 'Descargar PDF ' + title : undefined}
+        className={label ? 'learning-preview-download' : undefined}
+        aria-label={label ? label + ': ' + title : compact ? 'Descargar PDF ' + title : undefined}
+        title={title}
         onClick={async () => {
           wait(true);
           fail(false);
@@ -342,7 +346,18 @@ export function LearningPdfDownload({
           }
         }}
       >
-        {busy ? 'Descargando…' : compact ? title : 'Descargar PDF · ' + title}
+        {label && <Download size={16} aria-hidden="true" />}
+        {busy
+          ? 'Descargando…'
+          : label ||
+            (compact ? (
+              <>
+                {title.replace(/\.pdf$/i, '')}
+                <span className="learning-pdf-extension">{title.match(/\.pdf$/i)?.[0]}</span>
+              </>
+            ) : (
+              'Descargar PDF · ' + title
+            ))}
       </button>
       {failed && <p role="status">No se pudo descargar el PDF.</p>}
     </>

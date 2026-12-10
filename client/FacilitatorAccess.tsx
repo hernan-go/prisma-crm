@@ -24,6 +24,7 @@ import {
   saveRememberedOwner,
 } from './portal/remembered-owner';
 import { FacilitatorWorkspace } from './portal/FacilitatorWorkspace';
+import { readFacilitatorTheme } from './portal/facilitator-theme';
 import type {
   FacilitatorAgenda,
   FacilitatorWorkspaceProfile,
@@ -716,7 +717,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   const profile = directory?.profiles.find((p) => p.user_id === selected);
   if (availability !== 'ready')
     return administration ? null : (
-      <main className="facilitator-access fac-login">
+      <main className="facilitator-access fac-login" data-theme={readFacilitatorTheme()}>
         <h1>Portal de facilitadores</h1>
         {availability === 'loading' ? (
           <p role="status">Comprobando tu sesión…</p>
@@ -1255,6 +1256,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
       className={
         administration ? 'facilitator-access fac-crm-access' : 'facilitator-access fac-login'
       }
+      data-theme={administration ? undefined : readFacilitatorTheme()}
       aria-label="Acceso de facilitadores"
     >
       {administration ? (
@@ -1265,8 +1267,15 @@ export function FacilitatorAccess({ administration = false }: { administration?:
       ) : (
         <>
           <div className="fac-login-brand">
-            <img className="fac-login-logo" src="/branding/logo_prisma.svg" alt="PRISMA" />
-            <span aria-hidden="true">PRISMA</span>
+            <img
+              className="fac-login-logo"
+              src="/branding/logo_prisma.svg"
+              alt=""
+              onError={(event) => {
+                event.currentTarget.hidden = true;
+              }}
+            />
+            <span>PRISMA</span>
           </div>
           <h1>Portal de facilitadores</h1>
         </>
