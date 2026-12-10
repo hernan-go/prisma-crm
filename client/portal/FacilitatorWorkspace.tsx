@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { BookOpen, Clock, ChevronRight, FolderOpen, House, Menu, UserRound, X } from 'lucide-react';
+import { BookOpen, Clock, FolderOpen, House, Menu, UserRound, X } from 'lucide-react';
 import type {
   FacilitatorAgenda,
   FacilitatorWorkspaceProfile,
@@ -64,7 +64,7 @@ export function FacilitatorWorkspace({
   const guard = useRef<LearningExitGuard | null>(null);
   const [page, setPage] = useState<Page>('Inicio');
   const [activity, selectActivity] = useState<number>();
-  const [groupId, selectGroup] = useState<number>();
+  const [selectedDay, selectDay] = useState<number>();
   const [result, setResult] = useState<AgendaState>();
   const [attempt, retry] = useState(0);
   const themeKey = `oberon:facilitator:theme:${actor}`;
@@ -80,9 +80,13 @@ export function FacilitatorWorkspace({
   const current =
     result?.activity === activeId && result?.generation === generation ? result : undefined;
   const agenda = current?.data;
-  const group = agenda?.groups.find((item) => item.id === groupId) ?? agenda?.groups[0];
-  const days = [...new Set(agenda?.groups.map((item) => item.day))];
-  const shifts = agenda?.groups.filter((item) => item.day === group?.day) ?? [];
+  const agendaBlocked = blocked || checking || Date.now() >= profile.expiresAt;
+  const day = selectedDay ?? agenda?.groups[0]?.day;
+  const shifts = (agenda?.groups.filter((group) => group.day === day) ?? []).sort(
+    (first, second) => first.start.localeCompare(second.start) || first.id - second.id,
+  );
+  const participantCount = new Set(shifts.flatMap((shift) => shift.participants.map(({ id }) => id)))
+    .size;
   const logo = globalThis.document?.querySelector<HTMLLinkElement>(
     'link[rel="apple-touch-icon"]',
   )?.href;
@@ -95,7 +99,7 @@ export function FacilitatorWorkspace({
     .toLocaleUpperCase('es-AR');
 
   useEffect(() => {
-    if (checking || blocked || !activeId || page !== 'Inicio') return;
+    if (agendaBlocked || !activeId || page !== 'Inicio') return;
     let active = true;
     void loadAgenda(activeId).then(
       (data) => {
@@ -114,7 +118,7 @@ export function FacilitatorWorkspace({
     return () => {
       active = false;
     };
-  }, [activeId, attempt, blocked, checking, generation, loadAgenda, page]);
+  }, [activeId, agendaBlocked, attempt, generation, loadAgenda, page]);
 
   useEffect(() => {
     if (focusHeading.current) {
@@ -219,7 +223,7 @@ export function FacilitatorWorkspace({
                     const value = Number(event.target.value);
                     guarded(() => {
                       selectActivity(value);
-                      selectGroup(undefined);
+                      selectDay(undefined);
                       setResult(undefined);
                     });
                   }}
@@ -279,14 +283,14 @@ export function FacilitatorWorkspace({
                   <span className="fac-kicker">Agenda y participantes</span>
                   <h2 id="fac-agenda-title">{selected?.name ?? 'Agenda'}</h2>
                 </div>
-                {!blocked && group && (
+                {!agendaBlocked && day !== undefined && (
                   <span className="fac-count" aria-live="polite">
-                    {group.participants.length}{' '}
-                    <small>{group.participants.length === 1 ? 'inscrito' : 'inscritos'}</small>
+                    {participantCount}{' '}
+                    <small>{participantCount === 1 ? 'inscrito' : 'inscritos'}</small>
                   </span>
                 )}
               </div>
-              {blocked ? (
+              {agendaBlocked ? (
                 <p role="status">Comprobando el acceso…</p>
               ) : !selected ? (
                 <p>No tenés actividades asignadas.</p>
@@ -309,63 +313,51 @@ export function FacilitatorWorkspace({
                     Volver a intentar
                   </button>
                 </>
-              ) : !group ? (
+              ) : !agenda?.groups.length ? (
                 <p>No hay turnos configurados para el período actual.</p>
               ) : (
                 <>
                   <div className="fac-days" role="group" aria-label="Días de la actividad">
-                    {days.map((day) => (
+                    {weekdays.map((label, weekday) => (
                       <button
-                        key={day}
+                        key={label}
                         type="button"
-                        aria-pressed={day === group.day}
-                        onClick={() => {
-                          if (day !== group.day)
-                            selectGroup(agenda?.groups.find((item) => item.day === day)?.id);
-                        }}
+                        aria-pressed={weekday === day}
+                        onClick={() => selectDay(weekday)}
                       >
-                        {weekdays[day]}
+                        {label}
                       </button>
                     ))}
                   </div>
-                  <div className="fac-shift">
-                    <Clock size={17} aria-hidden="true" />
-                    {shifts.length > 1 ? (
-                      <select
-                        aria-label="Turno"
-                        value={group.id}
-                        onChange={(event) => selectGroup(Number(event.target.value))}
-                      >
-                        {shifts.map((item, index) => (
-                          <option key={item.id} value={item.id}>
-                            Turno {index + 1} · {item.start} a {item.end} h
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span>
-                        {group.start} a {group.end} h
-                      </span>
-                    )}
-                  </div>
-                  {group.participants.length > 0 && (
-                    <div className="fac-columns" aria-hidden="true">
-                      <span>Participantes</span>
-                      <span>Contacto</span>
-                    </div>
-                  )}
-                  {group.participants.length ? (
-                    <ul className="fac-participants" aria-label="Participantes del turno">
-                      {group.participants.map((person) => (
-                        <li key={person.id}>
-                          <span>{person.name}</span>
-                          <WhatsAppLink name={person.name} phone={person.phone} />
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p>No hay participantes inscriptos en este turno.</p>
-                  )}
+                  {shifts.length === 0 && <p>No hay turnos para este día.</p>}
+                  {shifts.map((shift) => (
+                    <section className="fac-agenda-group" key={shift.id}>
+                      <h3 className="fac-shift">
+                        <Clock size={17} aria-hidden="true" />
+                        <span>
+                          {shift.start.slice(0, 5)} a {shift.end.slice(0, 5)} h
+                        </span>
+                      </h3>
+                      {shift.participants.length ? (
+                        <>
+                          <div className="fac-columns" aria-hidden="true">
+                            <span>Participantes</span>
+                            <span>Contacto</span>
+                          </div>
+                          <ul className="fac-participants" aria-label="Participantes del turno">
+                            {shift.participants.map((person) => (
+                              <li key={person.id}>
+                                <span>{person.name}</span>
+                                <WhatsAppLink name={person.name} phone={person.phone} />
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      ) : (
+                        <p>No hay participantes inscriptos en este turno.</p>
+                      )}
+                    </section>
+                  ))}
                   <p className="fac-footnote">
                     La confirmación anticipada y la asistencia efectiva todavía no están
                     disponibles.
@@ -373,15 +365,6 @@ export function FacilitatorWorkspace({
                 </>
               )}
             </section>
-          )}
-          {page === 'Inicio' && (
-            <button className="fac-quick" type="button" onClick={() => navigate('Cuenta')}>
-              <UserRound aria-hidden="true" />
-              <strong>
-                Mi cuenta<small>Preferencias y acceso</small>
-              </strong>
-              <ChevronRight size={18} aria-hidden="true" />
-            </button>
           )}
           {page === 'Cuenta' && (
             <section className="fac-card fac-account" aria-label="Preferencias y acceso">

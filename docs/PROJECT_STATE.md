@@ -1,6 +1,8 @@
 # OBERON-SYSTEM — Estado actual
 
-PWA-6C-UX-R3 está implementada y validada localmente, con gate integrado favorable de autoguardado, publicación, retiro y PDF en Chrome, MySQL descartable y Drive QA. La corrección R3-09 protege la edición y los adjuntos al completar un retiro. Siguen pendientes la integración, el despliegue, la aceptación UX física en Xiaomi, la cursiva y el teclado virtual, y minimizar y restaurar la PWA instalada. [Informe](iterations/2026-12-pwa-6c-ux.md#gate-integrado-r3).
+PWA-6C-UX-R3 se integró y desplegó en SG-2027 el 10/12/2026 a las 02:22 sobre `4e00216543bb9783e0af2c93249724b41f7f9901`. Las CI candidata #162 e integrada #163 aprobaron 13/13. El propietario acreditó el smoke productivo del CRM 5/5 y la aceptación física en Xiaomi 11 con observaciones y 80 % de satisfacción UX. Aprobó autoguardado y minimización/restauración. Rechazó la cursiva y aprobó retirar su control en R4. [Informe](iterations/2026-12-pwa-6c-ux.md).
+
+PWA-6C-UX-R4.1 incorpora R4-14 a R4-16 sobre R4-00 a R4-13 ya implementados. El gate local focalizado verificó la carga y reanudación de PDF en Drive QA, la normalización HTTPS y la publicación con MySQL descartable, así como la agenda diaria y las guardas en Chrome. Quedan pendientes la revisión independiente GPT, la integración, el despliegue y la aceptación física en Xiaomi 11. [Informe](iterations/2026-12-pwa-6c-ux.md).
 
 PWA-6C.2-R1 y PWA-6C.3-R1 están integradas. La CI integrada #157 aprobó 13/13 en 38a14bf. PWA-6C-UX-R2 se integró en `c7c7f9fce7eef145d2d36dbf11c198bc8d8f53e1` y el propietario acreditó su despliegue en SG-2027 el 09/12/2026. La validación funcional resultó favorable con observaciones de UX. El cierre productivo previo acreditó la aplicación y el registro de las migraciones 028–031. PWA-6D y PWA-7 siguen pendientes en el orden previsto. [PWA-6C-UX](iterations/2026-12-pwa-6c-ux.md).
 

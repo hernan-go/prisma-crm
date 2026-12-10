@@ -13,7 +13,6 @@
   --day-ink: white;
   --pill: #e6c9ef;
   --avatar: #d9c8ea;
-  --strip: #f6f5f6;
   --sage: #e7f5e9;
   --cream: #fffefa;
   --focus: #624f9f;
@@ -42,7 +41,6 @@
   --day-ink: #33283c;
   --pill: #594260;
   --avatar: #594869;
-  --strip: #3d4348;
   --sage: #315643;
   --cream: var(--paper);
   --focus: #d7c8ff;
@@ -379,22 +377,26 @@
   color: var(--day-ink);
   box-shadow: 0 5px 12px #5b3e6a2b;
 }
-.fac-shift {
+.fac-agenda-group + .fac-agenda-group {
+  margin-top: 16px;
+}
+.fac-agenda .fac-shift {
   display: flex;
+  margin: 0;
   align-items: center;
   gap: 8px;
-  background: var(--strip);
+  background: #34383b;
+  color: #fff;
   padding: 10px 13px;
   border-radius: 12px;
   font-size: 0.83rem;
   font-weight: 700;
 }
-.fac-shift svg {
-  color: var(--purple);
-  flex-shrink: 0;
+.fac-workspace[data-theme='dark'] .fac-shift {
+  background: #41484c;
 }
-.fac-shift select {
-  min-width: 0;
+.fac-shift svg {
+  flex-shrink: 0;
 }
 .fac-agenda .fac-footnote,
 .fac-shift + p {
@@ -446,27 +448,6 @@
 .fac-participants .whatsapp-unavailable {
   color: var(--muted);
 }
-.fac-workspace .fac-quick {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  text-align: left;
-  margin-top: 18px;
-  padding: 14px 18px;
-  width: min(100%, 24rem);
-  border-radius: 18px;
-  box-shadow: var(--shadow);
-}
-.fac-quick svg:first-child {
-  background: var(--sage);
-  padding: 10px;
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-}
-.fac-quick svg:last-child {
-  margin-left: auto;
-}
 .fac-page :focus {
   scroll-margin-block: 1rem 6rem;
 }
@@ -504,19 +485,90 @@
 }
 
 .fac-login.facilitator-access {
+  color-scheme: light;
+  --login-paper: #fffefa;
+  --login-ink: #333d42;
+  --login-border: #d9d7df;
+  --login-primary: #786085;
+  --login-primary-ink: #fff;
+  --login-focus: #624f9f;
+  --login-accent: #e9e0f3;
+  box-sizing: border-box;
   margin: clamp(1rem, 9vh, 6rem) auto;
   width: min(28rem, calc(100% - 2rem));
   padding: clamp(1.15rem, 4vw, 2rem);
+  border: 1px solid var(--login-border);
   border-radius: 1.375rem;
-  background: #fffefa;
+  background: var(--login-paper);
+  color: var(--login-ink);
   box-shadow: 0 9px 24px #3135380e;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
 }
+
 .fac-login h1 {
   font-size: clamp(1.35rem, 4vw, 1.75rem);
-  margin-block: 0 0.75rem;
+  margin-block: 0.75rem;
 }
-.fac-login .fac-brand {
-  padding-inline: 0;
+
+.fac-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-weight: 750;
+  letter-spacing: 0.15em;
+}
+
+.fac-login-logo {
+  display: block;
+  box-sizing: border-box;
+  block-size: 3.5rem;
+  inline-size: 3rem;
+  object-fit: contain;
+  padding: 0.45rem;
+  border-radius: 0.65rem;
+  background: #514262;
+}
+
+.fac-login.facilitator-access :is(input, select) {
+  border: 1px solid var(--login-border);
+  border-radius: 0.75rem;
+  color: var(--login-ink);
+  background: var(--login-paper);
+}
+
+.fac-login.facilitator-access button {
+  margin: 0;
+  border-radius: 0.75rem;
+  color: var(--login-primary-ink);
+  background: var(--login-primary);
+  font-weight: 650;
+}
+
+.fac-login.facilitator-access input:focus {
+  background: var(--login-accent);
+}
+
+.fac-login.facilitator-access :focus-visible {
+  outline-color: var(--login-focus);
+}
+
+.fac-login [role='status']:empty {
+  position: absolute;
+  margin: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  .fac-login.facilitator-access {
+    color-scheme: dark;
+    --login-paper: #30373b;
+    --login-ink: #f1f1ec;
+    --login-border: #657178;
+    --login-primary: #d9c8ea;
+    --login-primary-ink: #33283c;
+    --login-focus: #d7c8ff;
+    --login-accent: #48405f;
+  }
 }
 
 .fac-drawer {
@@ -650,11 +702,8 @@
     flex-basis: 100px;
     padding-inline: 5px;
   }
-  .fac-shift {
+  .fac-agenda .fac-shift {
     padding-inline: 9px;
-  }
-  .fac-shift select {
-    padding-inline: 5px;
   }
 }
 @media (max-width: 21rem) {

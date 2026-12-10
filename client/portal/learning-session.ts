@@ -1,10 +1,32 @@
 import { z } from 'zod';
 import {
   learningContent,
+  learningUrl,
   learningId,
   learningRequest,
   type LearningContent,
 } from '../../shared/learning';
+export function normalizeLearningUrl(input: string) {
+  const value = input.trim();
+  const domain = /^[^/?#:@\s]+\.[^/?#:@\s]+(?::\d+)?(?=[/?#]|$)/u;
+  const candidate = domain.test(value)
+    ? 'https://' + value
+    : value.replace(/^https:\/\//i, 'https://');
+  const result = learningUrl.safeParse(candidate);
+  return result.success ? result.data : undefined;
+}
+
+export function parseLearningDraft(draft: LearningContent) {
+  return learningContent.safeParse({
+    ...draft,
+    materials: draft.materials.map((material) =>
+      'url' in material
+        ? { ...material, url: normalizeLearningUrl(material.url) ?? material.url }
+        : material,
+    ),
+  });
+}
+
 export const summary = z.object({
   id: learningId,
   activity: z.number().int().positive(),
@@ -245,7 +267,7 @@ export class LearningSession {
       const chosen = this.draft;
       this.attemptedDraft = chosen;
       if (this.dirty || !this.row) {
-        const parsed = learningContent.safeParse(chosen);
+        const parsed = parseLearningDraft(chosen);
         if (!parsed.success) {
           this.message = 'Revisá el título, los enlaces y los límites del contenido.';
           return;

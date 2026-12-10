@@ -810,9 +810,9 @@ export function FacilitatorAccess({ administration = false }: { administration?:
         try {
           await send('resume', { kind: 'link' });
         } catch {
-          return 'Sesión iniciada. No pudimos guardar la reanudación en este navegador.';
+          return 'No pudimos guardar la reanudación en este navegador.';
         }
-        return 'Sesión iniciada.';
+        return '';
       })}
     >
       <label>
@@ -1264,9 +1264,10 @@ export function FacilitatorAccess({ administration = false }: { administration?:
         </>
       ) : (
         <>
-          <p className="fac-brand">
-            <span aria-hidden="true" /> PRISMA
-          </p>
+          <div className="fac-login-brand">
+            <img className="fac-login-logo" src="/branding/logo_prisma.svg" alt="PRISMA" />
+            <span aria-hidden="true">PRISMA</span>
+          </div>
           <h1>Portal de facilitadores</h1>
         </>
       )}

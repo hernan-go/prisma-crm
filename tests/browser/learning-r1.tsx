@@ -42,6 +42,37 @@ const row = {
   deleted: false,
   changed: false,
 };
+const fixture = new URLSearchParams(location.search);
+const loginOnly = fixture.has('login');
+const agendaOnly = fixture.has('agenda');
+const agendaActivities = [
+  { id: 1, name: 'Taller grupal QA' },
+  { id: 2, name: 'Taller individual QA' },
+  { id: 3, name: 'Taller sin turnos QA' },
+];
+const sharedPerson = { id: 7, name: 'Persona compartida QA', phone: '5491100000000' };
+const agendaGroups = {
+  1: [
+    { id: 10, day: 3, start: '09:00:00', end: '10:00:00', participants: [
+      { id: 1, name: 'Persona grupal A', phone: '5491100000001' },
+      { id: 2, name: 'Persona grupal B', phone: null },
+    ] },
+  ],
+  2: [
+    { id: 25, day: 3, start: '11:00:00', end: '12:00:00', participants: [] },
+    { id: 24, day: 3, start: '10:00:00', end: '11:00:00', participants: [sharedPerson] },
+    { id: 26, day: 5, start: '15:00:00', end: '16:00:00', participants: [
+      { id: 3, name: 'Persona viernes QA', phone: null },
+    ] },
+    { id: 21, day: 3, start: '08:00:00', end: '09:00:00', participants: [
+      { id: 4, name: 'Persona individual A', phone: null },
+    ] },
+    { id: 22, day: 3, start: '09:00:00', end: '10:00:00', participants: [sharedPerson] },
+  ],
+  3: [],
+};
+
+let signedIn = false;
 let delegated = false,
   authority = 200,
   expiry = Date.now() + 180000,
@@ -56,10 +87,14 @@ function mockRequest(action: string, body: Record<string, unknown>, headers: Hea
     displayName: 'Docente QA',
     expiresAt: expiry,
     canDelegate: false,
-    activities: [{ id: 1, name: 'Taller' }],
+    activities: agendaOnly ? agendaActivities : [{ id: 1, name: 'Taller' }],
   };
   switch (action) {
+    case 'login':
+      signedIn = true;
+      return Response.json({});
     case 'workspace':
+      if (loginOnly && !signedIn) return new Response(null, { status: 401 });
       if (delegated && !headers.has('X-Oberon-Authority'))
         return new Response(null, { status: 403 });
       return authority === 200
@@ -91,8 +126,11 @@ function mockRequest(action: string, body: Record<string, unknown>, headers: Hea
       }
       if (body.kind === 'exit') exits++;
       return Response.json({ id: delegation, warnAt: expiry - 1000, expiresAt: expiry });
-    case 'agenda':
-      return Response.json({ groups: [], year: 2026, month: 12 });
+    case 'agenda': {
+      if (authority !== 200) return new Response(null, { status: authority });
+      const activity = body.activity === 1 ? 1 : body.activity === 2 ? 2 : 3;
+      return Response.json({ groups: agendaOnly ? agendaGroups[activity] : [], year: 2026, month: 12 });
+    }
     case 'classlist':
       return Response.json([{ ...row, title: draft.title }]);
     case 'classdetail':
@@ -123,7 +161,7 @@ function mockRequest(action: string, body: Record<string, unknown>, headers: Hea
 }
 async function openClass() {
   await click('Clases');
-  await click('Clase 1 · Initial');
+  await click('Clase 1 Initial');
   return until('title', title);
 }
 async function validate() {
@@ -144,6 +182,13 @@ async function validate() {
   };
   const focus = () => window.dispatchEvent(new Event('focus'));
   root.render(<FacilitatorAccess key="personal" />);
+  if (agendaOnly) {
+    window.addEventListener('qa-revoke-agenda', () => {
+      authority = 403;
+      window.dispatchEvent(new Event('focus'));
+    });
+  }
+  if (loginOnly || agendaOnly) return;
   let field = await openClass();
   field.focus();
   field.setSelectionRange(1, 3);

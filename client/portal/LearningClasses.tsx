@@ -1,12 +1,19 @@
-import { ChevronLeft, Trash2 } from 'lucide-react';
+import { ChevronLeft, CircleCheck, FileText, Trash2 } from 'lucide-react';
 import { useLearningConfirmation, type LearningExitGuard } from './LearningConfirm';
 import { LearningMaintenance } from './LearningMaintenance';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { learningContent, learningUrl } from '../../shared/learning';
 import { protectTransition } from './updates';
 import { LearningPdfDownload, LearningPdfPicker } from './LearningPdf';
 import { LearningPreview } from './LearningPreview';
-import { detail, LearningSession, statusOf, summary, type Transport } from './learning-session';
+import {
+  detail,
+  LearningSession,
+  normalizeLearningUrl,
+  parseLearningDraft,
+  statusOf,
+  summary,
+  type Transport,
+} from './learning-session';
 import { z } from 'zod';
 import './learning.css';
 const Editor = lazy(() => import('./LearningEditor'));
@@ -52,6 +59,7 @@ export default function LearningClasses({
     [preview, show] = useState(false);
   const [denied, deny] = useState(false),
     [remote, compare] = useState<z.infer<typeof detail>>();
+  const [touchFocus, setTouchFocus] = useState(false);
   const [online, network] = useState(navigator.onLine);
   const [, refresh] = useState(0);
   const render = useCallback(() => refresh((n) => n + 1), []);
@@ -316,13 +324,19 @@ export default function LearningClasses({
     );
   if (!session || !draft)
     return (
-      <section className="fac-card learning">
-        <button disabled={loading || blocked || checking} onClick={() => manage(true)}>
-          Historial y papelera
-        </button>
-        <button disabled={loading || blocked || checking} onClick={() => void open()}>
-          Crear clase
-        </button>
+      <section className="fac-card learning learning-index">
+        <div className="learning-index-actions">
+          <button disabled={loading || blocked || checking} onClick={() => manage(true)}>
+            Historial y papelera
+          </button>
+          <button
+            disabled={loading || blocked || checking}
+            className="learning-create"
+            onClick={() => void open()}
+          >
+            <span aria-hidden="true">+ </span>Crear clase
+          </button>
+        </div>
         <p role="status">
           {message ||
             (loading ? 'Cargando clases…' : !items.length ? 'Todavía no hay clases.' : '')}
@@ -331,36 +345,46 @@ export default function LearningClasses({
         <ul className="learning-class-list">
           {items.map((i) => (
             <li key={i.id} className="learning-class-item">
-              <button disabled={loading || blocked || checking} onClick={() => void open(i.id)}>
-                <span>Clase {i.number} · </span>
-                <strong>{i.title}</strong>
-              </button>{' '}
-              <span>
-                {i.blocked ? 'Bloqueada' : i.publishedVersion ? 'Publicada' : 'Sin publicar'}
-              </span>
-              {i.publishedVersion && (
-                <button
-                  disabled={loading || blocked || checking || !online}
-                  onClick={async () => {
-                    if (!canOperate()) return;
-                    const selected = await open(i.id);
-                    if (!selected) return;
-                    if (!selected.row?.publishedVersion || selected.row.revision !== i.revision) {
-                      notice('La publicación cambió. Volvé al listado y revisá el estado actual.');
-                      return;
-                    }
-                    confirmAction(
-                      selected,
-                      'withdraw',
-                      'Retirar publicación',
-                      'La clase dejará de estar publicada. Se conserva su historial.',
-                    );
-                  }}
+              <button
+                className="learning-class-open"
+                disabled={loading || blocked || checking}
+                onClick={() => void open(i.id)}
+              >
+                <span>Clase {i.number}</span> <strong>{i.title}</strong>
+              </button>
+              <div className="learning-class-meta">
+                <span
+                  className="learning-publication"
+                  data-tone={i.publishedVersion ? 'published' : 'unpublished'}
                 >
-                  Retirar publicación
-                  <span className="learning-sr-only"> de la clase {i.number}</span>
-                </button>
-              )}
+                  {i.blocked ? 'Bloqueada' : i.publishedVersion ? 'Publicada' : 'Sin publicar'}
+                </span>
+                {i.publishedVersion && (
+                  <button
+                    disabled={loading || blocked || checking || !online}
+                    onClick={async () => {
+                      if (!canOperate()) return;
+                      const selected = await open(i.id);
+                      if (!selected) return;
+                      if (!selected.row?.publishedVersion || selected.row.revision !== i.revision) {
+                        notice(
+                          'La publicación cambió. Volvé al listado y revisá el estado actual.',
+                        );
+                        return;
+                      }
+                      confirmAction(
+                        selected,
+                        'withdraw',
+                        'Retirar publicación',
+                        'La clase dejará de estar publicada. Se conserva su historial.',
+                      );
+                    }}
+                  >
+                    Retirar publicación
+                    <span className="learning-sr-only"> de la clase {i.number}</span>
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -371,7 +395,7 @@ export default function LearningClasses({
         )}
       </section>
     );
-  const parsed = learningContent.safeParse(draft);
+  const parsed = parseLearningDraft(draft);
   const classId = session.row?.id;
   const download = (materialId: string) =>
     send('classdownload', { activity, id: classId, materialId });
@@ -396,7 +420,14 @@ export default function LearningClasses({
               ? session.message || 'Cambios sin sincronizar.'
               : '';
   return (
-    <section className="learning learning-document">
+    <section
+      className="learning learning-document"
+      data-touch-focus={touchFocus || undefined}
+      onPointerDownCapture={(event) => setTouchFocus(event.pointerType === 'touch')}
+      onKeyDownCapture={(event) => {
+        if (event.key === 'Tab') setTouchFocus(false);
+      }}
+    >
       {dialog}
       <header className="learning-document-header">
         <button type="button" aria-label="Volver a clases" onClick={requestBack}>
@@ -411,7 +442,7 @@ export default function LearningClasses({
       </header>
       <fieldset className="learning-draft" aria-label="Borrador" disabled={blocked} inert={blocked}>
         <label className="learning-title">
-          Título de la clase
+          <span className="learning-section-label">Título de la clase</span>
           <input
             maxLength={240}
             value={draft.title}
@@ -419,12 +450,14 @@ export default function LearningClasses({
           />
         </label>
         <label>
-          Descripción
-          <textarea
-            maxLength={4000}
-            value={draft.description}
-            onChange={(e) => session.edit({ ...draft, description: e.target.value })}
-          />
+          <span className="learning-section-label">Descripción</span>
+          <span className="learning-description" data-content={draft.description}>
+            <textarea
+              maxLength={4000}
+              value={draft.description}
+              onChange={(e) => session.edit({ ...draft, description: e.target.value })}
+            />
+          </span>
         </label>
         <Suspense fallback={<p>Cargando editor…</p>}>
           <Editor
@@ -433,17 +466,20 @@ export default function LearningClasses({
           />
         </Suspense>
         <section className="learning-attachments" aria-labelledby="learning-attachments">
-          <h3 id="learning-attachments">Material adjunto de clase</h3>
+          <h3 id="learning-attachments" className="learning-section-label">
+            Material adjunto de clase
+          </h3>
           <h4>Enlaces</h4>
           {draft.materials.map((material, index) => {
             if ('pdfId' in material) return null;
-            const invalid =
-              Boolean(material.url) && !learningUrl.safeParse(material.url.trim()).success;
+            const normalized = normalizeLearningUrl(material.url);
+            const invalid = Boolean(material.url.trim()) && !normalized;
+            const feedbackId = 'learning-link-feedback-' + index;
             return (
               <div key={index} className="learning-attachment-row">
                 <div className="learning-link-fields">
                   <label>
-                    Nombre del enlace
+                    <span className="learning-section-label">Nombre del enlace</span>
                     <input
                       value={material.title}
                       onChange={(event) =>
@@ -457,12 +493,14 @@ export default function LearningClasses({
                     />
                   </label>
                   <label>
-                    Enlace
+                    <span className="learning-section-label">Enlace</span>
                     <input
-                      type="url"
+                      inputMode="url"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       value={material.url}
                       aria-invalid={invalid || undefined}
-                      aria-describedby={invalid ? 'learning-link-error-' + index : undefined}
+                      aria-describedby={invalid || normalized ? feedbackId : undefined}
                       onChange={(event) =>
                         session.edit({
                           ...draft,
@@ -473,8 +511,15 @@ export default function LearningClasses({
                       }
                     />
                   </label>
-                  {invalid && (
-                    <p id={'learning-link-error-' + index}>Ingresá un enlace HTTPS válido.</p>
+                  {invalid && <p id={feedbackId}>Ingresá un dominio o un enlace HTTPS válido.</p>}
+                  {normalized && (
+                    <p className="learning-link-result" id={feedbackId}>
+                      <CircleCheck size={16} aria-hidden="true" />
+                      <span>
+                        Resultado normalizado <br />
+                        {normalized}
+                      </span>
+                    </p>
                   )}
                 </div>
                 <button
@@ -512,12 +557,31 @@ export default function LearningClasses({
               'pdfId' in material && (
                 <div key={material.pdfId} className="learning-attachment-row learning-pdf-row">
                   <div className="learning-pdf-item">
-                    <LearningPdfDownload
-                      title={material.title}
-                      compact
-                      disabled={checking || !online}
-                      download={() => download(material.pdfId)}
-                    />
+                    <div className="learning-pdf-summary">
+                      <FileText size={18} aria-hidden="true" />
+                      <div>
+                        <LearningPdfDownload
+                          title={material.title}
+                          compact
+                          disabled={checking || !online}
+                          download={() => download(material.pdfId)}
+                        />
+                        {session.confirmed.materials.some(
+                          (entry) =>
+                            'pdfId' in entry &&
+                            entry.pdfId === material.pdfId &&
+                            entry.title === material.title,
+                        ) ? (
+                          <span className="learning-pdf-saved" role="status">
+                            <CircleCheck size={16} aria-hidden="true" /> Guardado
+                          </span>
+                        ) : (
+                          <span className="learning-pdf-saving" role="status">
+                            Guardado pendiente
+                          </span>
+                        )}
+                      </div>
+                    </div>
                     <details>
                       <summary>Editar nombre</summary>
                       <label>
@@ -563,13 +627,6 @@ export default function LearningClasses({
                 canOperate={canOperate}
                 contains={(id) =>
                   draft.materials.some((material) => 'pdfId' in material && material.pdfId === id)
-                }
-                savedAt={(id) =>
-                  session.confirmed.materials.some(
-                    (material) => 'pdfId' in material && material.pdfId === id,
-                  )
-                    ? session.row?.revision
-                    : undefined
                 }
                 disabled={
                   blocked ||

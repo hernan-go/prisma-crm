@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, it, expect, vi } from 'vitest';
 import { fromEditor, toEditor } from '../client/portal/learning-editor';
-import { LearningSession, empty } from '../client/portal/learning-session';
+import { LearningSession, empty, normalizeLearningUrl } from '../client/portal/learning-session';
 import { learningContent } from '../shared/learning';
 const blocks = learningContent.parse({
   ...empty(),
@@ -20,6 +20,18 @@ const blocks = learningContent.parse({
   ],
 }).blocks;
 describe('authoring boundaries', () => {
+  it.each([
+    ['zepelinmultimedia.com.ar', 'https://zepelinmultimedia.com.ar'],
+    ['example.org/manual?a=1#parte', 'https://example.org/manual?a=1#parte'],
+    ['https://example.org/manual?a=1#parte', 'https://example.org/manual?a=1#parte'],
+    ['http://example.org', undefined],
+    ['javascript:alert(1)', undefined],
+    ['//example.org', undefined],
+    ['example.org@evil.test', undefined],
+    ['example.org' + String.fromCharCode(92) + 'x', undefined],
+  ])('normalizes or rejects %s', (input, expected) => {
+    expect(normalizeLearningUrl(input)).toBe(expected);
+  });
   it('round trips blocks, links, marks, lists and empty documents', () => {
     expect(fromEditor(toEditor(blocks))).toEqual(blocks);
     expect(fromEditor(toEditor([]))).toEqual([]);

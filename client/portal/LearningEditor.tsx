@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Bold as BoldIcon,
-  Italic as ItalicIcon,
   Underline as UnderlineIcon,
   List,
   ListOrdered,
@@ -24,6 +23,7 @@ import { BulletList, OrderedList, ListItem } from '@tiptap/extension-list';
 import { UndoRedo } from '@tiptap/extensions';
 import { learningUrl, type LearningContent } from '../../shared/learning';
 import { fromEditor, toEditor } from './learning-editor';
+import { normalizeLearningUrl } from './learning-session';
 
 function incompatibleStructure(element: Element) {
   const parent = element.parentElement?.tagName;
@@ -156,20 +156,13 @@ export default function LearningEditor({
         <div className="learning-tool-buttons">
           {(
             [
-              ['Negrita', BoldIcon, 'bold', () => chain()?.toggleBold().run()],
-              ['Cursiva', ItalicIcon, 'italic', () => chain()?.toggleItalic().run()],
-              ['Subrayado', UnderlineIcon, 'underline', () => chain()?.toggleUnderline().run()],
               ['Párrafo', Pilcrow, 'paragraph', () => chain()?.setParagraph().run()],
               ['Título', Heading1, { level: 1 }, () => chain()?.setHeading({ level: 1 }).run()],
               ['Subtítulo', Heading2, { level: 2 }, () => chain()?.setHeading({ level: 2 }).run()],
+              ['Negrita', BoldIcon, 'bold', () => chain()?.toggleBold().run()],
+              ['Subrayado', UnderlineIcon, 'underline', () => chain()?.toggleUnderline().run()],
               ['Viñetas', List, 'bulletList', () => chain()?.toggleBulletList().run()],
               ['Numeración', ListOrdered, 'orderedList', () => chain()?.toggleOrderedList().run()],
-              [
-                'Quitar enlace',
-                Unlink2,
-                null,
-                () => chain()?.extendMarkRange('link').unsetLink().run(),
-              ],
             ] as const
           ).map(([label, Icon, mark, run]) => (
             <button
@@ -179,11 +172,9 @@ export default function LearningEditor({
               aria-label={label}
               title={label}
               aria-pressed={
-                mark === null
-                  ? undefined
-                  : ((typeof mark === 'string'
-                      ? editor?.isActive(mark)
-                      : editor?.isActive('heading', mark)) ?? false)
+                (typeof mark === 'string'
+                  ? editor?.isActive(mark)
+                  : editor?.isActive('heading', mark)) ?? false
               }
               onPointerDown={(event) => {
                 // Keep the live editor selection when a touch or click applies a mark.
@@ -198,8 +189,8 @@ export default function LearningEditor({
             ref={linkTrigger}
             type="button"
             disabled={!editor}
-            aria-label="Enlace"
-            title="Enlace"
+            aria-label="Insertar enlace"
+            title="Insertar enlace"
             aria-pressed={editor?.isActive('link') ?? false}
             onClick={() => {
               setHref(String(editor?.getAttributes('link').href ?? ''));
@@ -208,6 +199,18 @@ export default function LearningEditor({
             }}
           >
             <Link2 size={20} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            disabled={!editor}
+            aria-label="Quitar enlace"
+            title="Quitar enlace"
+            onPointerDown={(event) => {
+              if (event.isPrimary && event.button === 0) event.preventDefault();
+            }}
+            onClick={() => chain()?.extendMarkRange('link').unsetLink().run()}
+          >
+            <Unlink2 size={20} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -221,13 +224,13 @@ export default function LearningEditor({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const result = learningUrl.safeParse(href.trim());
-            if (!result.success) {
+            const result = normalizeLearningUrl(href);
+            if (!result) {
               setLinkError('Ingresá una dirección HTTPS válida.');
               return;
             }
             linkDialog.current?.close();
-            chain()?.extendMarkRange('link').setLink({ href: result.data }).run();
+            chain()?.extendMarkRange('link').setLink({ href: result }).run();
           }}
         >
           <label>

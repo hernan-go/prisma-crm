@@ -1,3 +1,4 @@
+import { Paperclip } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { learningId, maxLearningPdf } from '../../shared/learning';
@@ -123,7 +124,6 @@ export function LearningPdfPicker({
   canOperate,
   add,
   contains,
-  savedAt,
   onPending,
   onBusy,
 }: {
@@ -134,7 +134,6 @@ export function LearningPdfPicker({
   canOperate: () => boolean;
   add: (material: Pdf) => PdfAttachment;
   contains: (id: string) => boolean;
-  savedAt: (id: string) => number | undefined;
   onPending: (active: boolean) => void;
   onBusy: (active: boolean) => void;
 }) {
@@ -145,6 +144,7 @@ export function LearningPdfPicker({
   const [busy, wait] = useState(false);
   const [message, notice] = useState('');
   const [retry, setRetry] = useState(false);
+  const [awaitingAccess, setAwaitingAccess] = useState(false);
   const [attached, setAttached] = useState<Pdf>();
   const permissions = useRef({ disabled, checking, canOperate, add });
   permissions.current = { disabled, checking, canOperate, add };
@@ -166,6 +166,7 @@ export function LearningPdfPicker({
     verified.current = undefined;
     onPending(false);
     setRetry(false);
+    setAwaitingAccess(false);
   }
 
   async function run() {
@@ -177,9 +178,11 @@ export function LearningPdfPicker({
           ? 'PDF verificado. La incorporación espera acceso confirmado.'
           : 'PDF seleccionado. Esperá a que se confirme el acceso para continuar.',
       );
-      setRetry(true);
+      setAwaitingAccess(true);
       return;
     }
+    setAwaitingAccess(false);
+    setRetry(false);
     const controller = new AbortController();
     current.current = controller;
     wait(true);
@@ -204,7 +207,8 @@ export function LearningPdfPicker({
         clear();
         notice('La clase cambió. Seleccioná el PDF en el borrador vigente.');
       } else {
-        setRetry(true);
+        if (result === 'waiting') setAwaitingAccess(true);
+        else setRetry(true);
         notice(
           result === 'full'
             ? 'PDF verificado. Quitá un material antes de incorporarlo.'
@@ -217,9 +221,12 @@ export function LearningPdfPicker({
         if ([400, 401, 403, 422].includes(status)) {
           clear();
           notice('No se pudo adjuntar este PDF. Revisá el archivo y tu acceso.');
+        } else if (!allowed()) {
+          setAwaitingAccess(true);
+          notice('PDF pendiente. La carga se reanudará cuando se confirme el acceso.');
         } else {
           setRetry(true);
-          notice('La carga está pendiente. Podés recuperar la misma transferencia.');
+          notice('No se confirmó la carga. Podés reintentar la misma transferencia.');
         }
       }
     } finally {
@@ -232,16 +239,19 @@ export function LearningPdfPicker({
     }
   }
   const inDraft = attached && contains(attached.pdfId);
-  const revision = inDraft && savedAt(attached.pdfId);
+  useEffect(() => {
+    if (awaitingAccess && !busy && allowed()) void run();
+  });
   return (
     <div className="learning-material learning-pdf-picker">
       <label className="learning-pdf-control">
+        <Paperclip size={17} aria-hidden="true" />
         <span>Adjuntar PDF</span>
         <input
           type="file"
           accept="application/pdf,.pdf"
           aria-label="Adjuntar PDF (hasta 10 MiB)"
-          disabled={busy || disabled || retry}
+          disabled={busy || disabled || retry || awaitingAccess}
           onChange={(e) => {
             const file = e.currentTarget.files?.[0];
             e.currentTarget.value = '';
@@ -258,12 +268,18 @@ export function LearningPdfPicker({
           }}
         />
       </label>
-      {fileName && (!attached || inDraft) && <p className="learning-pdf-name">{fileName}</p>}
-      {retry && (
+      {fileName && !attached && <p className="learning-pdf-name">{fileName}</p>}
+      {(retry || awaitingAccess) && (
         <div className="learning-actions">
-          <button type="button" disabled={busy || disabled || checking} onClick={() => void run()}>
-            Continuar con el PDF
-          </button>
+          {retry && (
+            <button
+              type="button"
+              disabled={busy || disabled || checking}
+              onClick={() => void run()}
+            >
+              Reintentar carga
+            </button>
+          )}
           <button
             type="button"
             disabled={busy}
@@ -278,13 +294,7 @@ export function LearningPdfPicker({
           </button>
         </div>
       )}
-      <p role="status">
-        {inDraft
-          ? revision
-            ? 'PDF guardado.'
-            : 'PDF incorporado al borrador. Falta confirmar el guardado.'
-          : message}
-      </p>
+      {(!attached || inDraft) && message && <p role="status">{message}</p>}
     </div>
   );
 }
