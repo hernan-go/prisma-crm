@@ -230,14 +230,19 @@
 }
 
 .learning-index-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.45rem;
 }
 
 .learning .learning-index-actions button {
+  flex: 1 1 8rem;
   min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 0.45rem 0.55rem;
+  font-size: 0.875rem;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .learning .learning-create {
@@ -389,7 +394,8 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   background: var(--bar);
-  border-block-end: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
   padding: 0.25rem 0.6rem 0.25rem 0;
 }
 
@@ -456,15 +462,18 @@
 }
 
 .learning-document {
-  --learning-editable: #f0f0ed;
+  --learning-editable: #dfe2e0;
+  --learning-preview-surface: #e6eff6;
 }
 
 .fac-workspace[data-theme='dark'] .learning-document {
   --learning-editable: #363e42;
+  --learning-preview-surface: #293d49;
 }
 
 .learning-document .learning-draft :is(input:not([type='file']), textarea),
-.learning-document .tiptap {
+.learning-document .tiptap,
+.learning-document .learning-link-dialog input {
   border: 1px solid transparent;
   border-radius: 0.3rem;
   background: var(--learning-editable);
@@ -550,12 +559,40 @@
 
 .learning-document .learning-tools .learning-tool-buttons {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(2.5rem, 1fr));
   gap: 0;
 }
 
 .learning-document .learning-tools .learning-tool-buttons button {
-  justify-self: start;
+  display: grid;
+  min-block-size: 44px;
+  place-items: center;
+  padding: 0;
+}
+
+.learning-document .learning-tools .learning-tool-select {
+  position: relative;
+  display: flex;
+  min-block-size: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  color: var(--ink);
+  border-radius: 0.4rem;
+}
+
+.learning-tool-select select {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.learning-tool-select:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .learning-document .learning-tools button {
@@ -594,12 +631,40 @@
   margin: 0;
 }
 
+.learning-material-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: 0.55rem;
+  background: #34383b;
+  color: #fff;
+}
+
+.fac-workspace[data-theme='dark'] .learning-material-heading {
+  background: #41484c;
+}
+
+.learning-document .learning-material-heading :is(button, .learning-pdf-control) {
+  min-block-size: 44px;
+  border-radius: 0.6rem;
+  border-color: transparent;
+  background: var(--day);
+  color: var(--day-ink);
+  font-weight: 650;
+}
+
 .learning-attachment-row {
   min-inline-size: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 0.25rem;
+  padding: 0.35rem;
+  background: var(--accent);
+  border-radius: 0.75rem;
 }
 
 .learning-link-fields {
@@ -608,27 +673,26 @@
   min-inline-size: 0;
 }
 
-.learning-document .learning-pdf-row {
-  background: var(--accent);
-  border-radius: 0.75rem;
-}
-
-.learning-document .learning-pdf-row button {
-  text-align: start;
-  background: transparent;
-  border: 0;
+.learning-link-fields > p {
+  margin: 0;
   overflow-wrap: anywhere;
-  white-space: normal;
 }
 
-.learning-document .learning-add,
-.learning-document .learning-pdf-control {
-  inline-size: fit-content;
-  min-block-size: 44px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--purple);
-  padding-inline: 0.4rem;
+.learning-link-url {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.learning-check {
+  display: inline-grid;
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #28613e;
+  color: #fff;
 }
 
 .learning-document .learning-feedback {
@@ -667,78 +731,91 @@
   color: var(--bar);
 }
 
-.learning-document .learning-pdf-item {
-  min-inline-size: 0;
+.learning-pdf-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto 44px;
+  align-items: center;
+  border-radius: 0.75rem;
+  background: var(--accent);
 }
 
-.learning-document .learning-pdf-item details {
-  padding-inline: 0.7rem;
-  padding-block-end: 0.3rem;
-  font-size: 0.875rem;
-}
-
-.learning-document .learning-pdf-item summary {
+.learning-pdf-name-details summary,
+.learning-document .learning-pdf-remove {
+  display: grid;
+  place-items: center;
   min-block-size: 44px;
-  align-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
   cursor: pointer;
 }
 
-.learning-link-result,
-.learning-pdf-saved,
-.learning-pdf-summary,
-.learning-pdf-control {
-  display: flex;
-  gap: 0.4rem;
-  align-items: center;
-}
-
-.learning-link-result svg,
-.learning-pdf-summary svg {
-  flex: none;
-}
-
-.learning-link-result span,
-.learning-pdf-summary > div {
-  min-inline-size: 0;
+.learning-pdf-name-details p {
+  position: absolute;
+  z-index: 1;
+  inset: 100% 0 auto;
+  margin: 0;
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--bar);
   overflow-wrap: anywhere;
 }
 
-.learning-pdf-summary {
-  padding-inline-start: 0.65rem;
-}
-
-.learning-document .learning-pdf-summary button {
-  font-weight: 700;
-}
-
-.learning-pdf-saved,
 .learning-pdf-saving {
-  display: flex;
-  padding-inline: 0.7rem;
-  margin-block-end: 0.3rem;
-  font-size: 0.85rem;
+  max-inline-size: 6rem;
+  font-size: 0.75rem;
 }
 
-.learning-pdf-saved,
-.learning-link-result svg {
-  color: #235c3b;
+.learning-pdf-file {
+  min-inline-size: 0;
 }
 
-.fac-workspace[data-theme='dark'] :is(.learning-pdf-saved, .learning-link-result svg) {
-  color: #a8e5bc;
-}
-
-.learning-document .learning-pdf-summary {
-  align-items: flex-start;
-  padding-block-start: 0.4rem;
-}
-
-.learning-document .learning-pdf-summary > div {
-  flex: 1;
-}
-
-.learning-pdf-extension {
+.learning-document .learning-pdf-filename {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 44px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: start;
+  padding-inline: 0.15rem;
+  background: transparent;
+  border: 0;
+}
+
+.learning-document .learning-preview {
+  padding: clamp(0.85rem, 4vw, 1.5rem);
+  border-radius: 0.85rem;
+  background: var(--learning-preview-surface);
+}
+
+.learning-preview-label {
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.learning-preview-field-label {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.learning-preview .learning-preview-links {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.learning-preview-links li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.learning-preview-links svg {
+  flex: none;
 }
 
 .learning-preview-pdfs {

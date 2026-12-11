@@ -272,8 +272,7 @@
   color: var(--purple);
   border-radius: 14px;
 }
-.fac-kicker,
-.fac-columns {
+.fac-kicker {
   display: block;
   text-transform: uppercase;
   letter-spacing: 0.13em;
@@ -295,27 +294,23 @@
 .fac-welcome {
   position: relative;
   margin-bottom: 18px;
-  padding: 20px 58px 20px 24px;
+  padding: 20px 24px;
   background: linear-gradient(125deg, var(--paper), var(--cream) 78%, var(--welcome-end));
+}
+.fac-classes-heading {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .fac-welcome h1 {
   font-size: clamp(22px, 2.5vw, 29px);
   line-height: 1.25;
   letter-spacing: -0.035em;
   margin: 4px 0;
-}
-.fac-welcome h1 span,
-.fac-sun {
-  color: var(--day);
-  font-weight: 400;
-}
-.fac-sun {
-  position: absolute;
-  right: 3%;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 25px;
-  opacity: 0.5;
 }
 .fac-welcome p,
 .fac-agenda .fac-footnote {
@@ -327,10 +322,14 @@
 }
 .fac-agenda-head {
   display: flex;
-  justify-content: space-between;
-  align-items: start;
-  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
   margin-bottom: 22px;
+}
+.fac-agenda-head > div {
+  flex: 1 1 9em;
+  min-inline-size: 0;
 }
 .fac-agenda h2,
 .fac-account h2 {
@@ -343,18 +342,22 @@
   background: var(--pill);
   color: var(--purple);
   text-align: center;
-  min-width: 60px;
-  padding: 8px 11px;
-  font-size: 20px;
+  flex: none;
+  margin-inline-start: auto;
+  white-space: nowrap;
+  padding: 6px 9px;
+  font-size: 0.82rem;
   line-height: 1.2;
   font-weight: 800;
   border-radius: 15px;
 }
-.fac-count small {
-  color: inherit;
-  font-weight: 650;
-  font-size: 0.69rem;
-  margin-top: 5px;
+.fac-agenda-head .fac-kicker {
+  font-size: 0.78rem;
+}
+.fac-agenda-head h2 {
+  margin: 0.2rem 0 0;
+  font-size: 0.91rem;
+  font-weight: 760;
 }
 .fac-days {
   display: flex;
@@ -402,7 +405,6 @@
 .fac-shift + p {
   margin-top: 14px;
 }
-.fac-columns,
 .fac-participants li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 5rem;
@@ -410,11 +412,6 @@
   align-items: center;
   padding: 4px 13px;
 }
-.fac-columns {
-  letter-spacing: 0.06em;
-  padding-block: 20px 9px;
-}
-.fac-columns span:last-child,
 .fac-participants .whatsapp-link {
   justify-self: center;
 }
@@ -494,14 +491,15 @@
   --login-focus: #624f9f;
   --login-accent: #e9e0f3;
   box-sizing: border-box;
-  margin: clamp(1rem, 9vh, 6rem) auto;
-  width: min(28rem, calc(100% - 2rem));
-  padding: clamp(1.15rem, 4vw, 2rem);
-  border: 1px solid var(--login-border);
-  border-radius: 1.375rem;
-  background: var(--login-paper);
+  margin: 0 auto;
+  width: 100%;
+  max-width: 28rem;
+  min-block-size: 100dvh;
+  padding: clamp(1rem, 6vh, 4rem) clamp(1rem, 5vw, 2rem);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--login-ink);
-  box-shadow: 0 9px 24px #3135380e;
   font-family: system-ui, sans-serif;
   line-height: 1.5;
 }
@@ -509,10 +507,12 @@
 .fac-login h1 {
   font-size: clamp(1.35rem, 4vw, 1.75rem);
   margin-block: 0.75rem;
+  text-align: center;
 }
 
 .fac-login-brand {
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 0.65rem;
   font-weight: 750;
@@ -683,23 +683,18 @@
     border-radius: 17px;
   }
   .fac-welcome {
-    padding: 12px 40px 12px 17px;
+    padding: 12px 17px;
     margin-bottom: 13px;
   }
-  .fac-kicker,
-  .fac-columns {
+  .fac-kicker {
     font-size: 0.64rem;
   }
   .fac-agenda {
     padding: 18px 15px;
   }
-  .fac-agenda h2 {
-    font-size: 1.15rem;
-  }
   .fac-agenda-head {
     margin-bottom: 16px;
   }
-  .fac-columns,
   .fac-participants li {
     padding-inline: 4px;
     grid-template-columns: minmax(0, 1fr) 4.5rem;

@@ -144,6 +144,5 @@ createRoot(document.getElementById('root')!).render(
     canOperate={() => authority}
     loadAgenda={async () => ({ year: 2026, month: 12, groups: [] })}
     blocked={false}
-    generation={0}
   />,
 );

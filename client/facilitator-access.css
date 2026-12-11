@@ -28,6 +28,24 @@
   color: #203832;
   border: 1px solid #627870;
 }
+
+.facilitator-access label.fac-remember-owner {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  gap: 0.55rem;
+  cursor: pointer;
+}
+
+.facilitator-access .fac-remember-owner input[type='checkbox'] {
+  flex: none;
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--login-primary, #14564b);
+}
 .facilitator-access button {
   color: white;
   background: #14564b;

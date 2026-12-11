@@ -244,30 +244,33 @@ export function LearningPdfPicker({
   });
   return (
     <div className="learning-material learning-pdf-picker">
-      <label className="learning-pdf-control">
-        <Paperclip size={17} aria-hidden="true" />
-        <span>Adjuntar PDF</span>
-        <input
-          type="file"
-          accept="application/pdf,.pdf"
-          aria-label="Adjuntar PDF (hasta 10 MiB)"
-          disabled={busy || disabled || retry || awaitingAccess}
-          onChange={(e) => {
-            const file = e.currentTarget.files?.[0];
-            e.currentTarget.value = '';
-            if (!file || pending.current) return;
-            if (!/\.pdf$/i.test(file.name) || file.size < 8 || file.size > maxLearningPdf) {
-              notice('Seleccioná un PDF de hasta 10 MiB.');
-              return;
-            }
-            setAttached(undefined);
-            setFileName(file.name);
-            pending.current = { file };
-            onPending(true);
-            void run();
-          }}
-        />
-      </label>
+      <div className="learning-material-heading">
+        <h4>PDF</h4>
+        <label className="learning-pdf-control">
+          <Paperclip size={17} aria-hidden="true" />
+          <span>Adjuntar PDF</span>
+          <input
+            type="file"
+            accept="application/pdf,.pdf"
+            aria-label="Adjuntar PDF (hasta 10 MiB)"
+            disabled={busy || disabled || retry || awaitingAccess}
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = '';
+              if (!file || pending.current) return;
+              if (!/\.pdf$/i.test(file.name) || file.size < 8 || file.size > maxLearningPdf) {
+                notice('Seleccioná un PDF de hasta 10 MiB.');
+                return;
+              }
+              setAttached(undefined);
+              setFileName(file.name);
+              pending.current = { file };
+              onPending(true);
+              void run();
+            }}
+          />
+        </label>
+      </div>
       {fileName && !attached && <p className="learning-pdf-name">{fileName}</p>}
       {(retry || awaitingAccess) && (
         <div className="learning-actions">
@@ -319,7 +322,9 @@ export function LearningPdfDownload({
       <button
         type="button"
         disabled={busy || disabled}
-        className={label ? 'learning-preview-download' : undefined}
+        className={
+          label ? 'learning-preview-download' : compact ? 'learning-pdf-filename' : undefined
+        }
         aria-label={label ? label + ': ' + title : compact ? 'Descargar PDF ' + title : undefined}
         title={title}
         onClick={async () => {
@@ -347,17 +352,7 @@ export function LearningPdfDownload({
         }}
       >
         {label && <Download size={16} aria-hidden="true" />}
-        {busy
-          ? 'Descargando…'
-          : label ||
-            (compact ? (
-              <>
-                {title.replace(/\.pdf$/i, '')}
-                <span className="learning-pdf-extension">{title.match(/\.pdf$/i)?.[0]}</span>
-              </>
-            ) : (
-              'Descargar PDF · ' + title
-            ))}
+        {busy ? 'Descargando…' : label || (compact ? title : 'Descargar PDF · ' + title)}
       </button>
       {failed && <p role="status">No se pudo descargar el PDF.</p>}
     </>

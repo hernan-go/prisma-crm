@@ -5,7 +5,7 @@ import {
   List,
   ListOrdered,
   Link2,
-  Unlink2,
+  ChevronDown,
   Heading1,
   Heading2,
   Pilcrow,
@@ -63,7 +63,6 @@ export default function LearningEditor({
   const [editor, setEditor] = useState<Editor>();
   const [, refresh] = useState(0);
   const linkDialog = useRef<HTMLDialogElement>(null);
-  const linkTrigger = useRef<HTMLButtonElement>(null);
   const [href, setHref] = useState('');
   const [linkError, setLinkError] = useState('');
   const [message, notice] = useState('');
@@ -150,15 +149,44 @@ export default function LearningEditor({
     return () => instance.destroy();
   }, []);
   const chain = () => editor?.chain().focus();
+  const format = editor?.isActive('heading', { level: 1 })
+    ? 'title'
+    : editor?.isActive('heading', { level: 2 })
+      ? 'subtitle'
+      : editor?.isActive('heading', { level: 3 })
+        ? 'historical'
+        : 'paragraph';
+  const FormatIcon = format === 'title' ? Heading1 : format === 'paragraph' ? Pilcrow : Heading2;
   return (
     <section aria-label="Editor visual">
       <div className="learning-tools" role="group" aria-label="Formato">
         <div className="learning-tool-buttons">
+          <label className="learning-tool-select">
+            <FormatIcon size={18} aria-hidden="true" />
+            <ChevronDown size={12} aria-hidden="true" />
+            <select
+              aria-label="Formato de texto"
+              disabled={!editor}
+              value={format}
+              onChange={(event) => {
+                const selected = event.target.value;
+                if (selected === 'paragraph') chain()?.setParagraph().run();
+                if (selected === 'title') chain()?.setHeading({ level: 1 }).run();
+                if (selected === 'subtitle') chain()?.setHeading({ level: 2 }).run();
+              }}
+            >
+              {format === 'historical' && (
+                <option value="historical" hidden>
+                  Título histórico
+                </option>
+              )}
+              <option value="paragraph">Párrafo</option>
+              <option value="title">Título</option>
+              <option value="subtitle">Subtítulo</option>
+            </select>
+          </label>
           {(
             [
-              ['Párrafo', Pilcrow, 'paragraph', () => chain()?.setParagraph().run()],
-              ['Título', Heading1, { level: 1 }, () => chain()?.setHeading({ level: 1 }).run()],
-              ['Subtítulo', Heading2, { level: 2 }, () => chain()?.setHeading({ level: 2 }).run()],
               ['Negrita', BoldIcon, 'bold', () => chain()?.toggleBold().run()],
               ['Subrayado', UnderlineIcon, 'underline', () => chain()?.toggleUnderline().run()],
               ['Viñetas', List, 'bulletList', () => chain()?.toggleBulletList().run()],
@@ -171,11 +199,7 @@ export default function LearningEditor({
               disabled={!editor}
               aria-label={label}
               title={label}
-              aria-pressed={
-                (typeof mark === 'string'
-                  ? editor?.isActive(mark)
-                  : editor?.isActive('heading', mark)) ?? false
-              }
+              aria-pressed={editor?.isActive(mark) ?? false}
               onPointerDown={(event) => {
                 // Keep the live editor selection when a touch or click applies a mark.
                 if (event.isPrimary && event.button === 0) event.preventDefault();
@@ -185,33 +209,30 @@ export default function LearningEditor({
               <Icon size={20} aria-hidden="true" />
             </button>
           ))}
-          <button
-            ref={linkTrigger}
-            type="button"
-            disabled={!editor}
-            aria-label="Insertar enlace"
-            title="Insertar enlace"
-            aria-pressed={editor?.isActive('link') ?? false}
-            onClick={() => {
-              setHref(String(editor?.getAttributes('link').href ?? ''));
-              setLinkError('');
-              linkDialog.current?.showModal();
-            }}
-          >
-            <Link2 size={20} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            disabled={!editor}
-            aria-label="Quitar enlace"
-            title="Quitar enlace"
-            onPointerDown={(event) => {
-              if (event.isPrimary && event.button === 0) event.preventDefault();
-            }}
-            onClick={() => chain()?.extendMarkRange('link').unsetLink().run()}
-          >
-            <Unlink2 size={20} aria-hidden="true" />
-          </button>
+          <label className="learning-tool-select">
+            <Link2 size={18} aria-hidden="true" />
+            <ChevronDown size={12} aria-hidden="true" />
+            <select
+              aria-label="Enlaces del contenido"
+              disabled={!editor}
+              value=""
+              onChange={(event) => {
+                if (event.target.value === 'remove') {
+                  chain()?.extendMarkRange('link').unsetLink().run();
+                } else if (event.target.value === 'insert') {
+                  setHref(String(editor?.getAttributes('link').href ?? ''));
+                  setLinkError('');
+                  linkDialog.current?.showModal();
+                }
+              }}
+            >
+              <option value="" hidden>
+                Enlaces
+              </option>
+              <option value="insert">Insertar enlace</option>
+              <option value="remove">Quitar enlace</option>
+            </select>
+          </label>
         </div>
       </div>
       <div ref={host} />
@@ -219,7 +240,7 @@ export default function LearningEditor({
         ref={linkDialog}
         className="learning-link-dialog"
         aria-label="Enlace de la clase"
-        onClose={() => linkTrigger.current?.focus()}
+        onClose={() => editor?.commands.focus()}
       >
         <form
           onSubmit={(e) => {

@@ -1,7 +1,16 @@
-import { ChevronLeft, CircleCheck, FileText, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, FileText, Trash2 } from 'lucide-react';
 import { useLearningConfirmation, type LearningExitGuard } from './LearningConfirm';
 import { LearningMaintenance } from './LearningMaintenance';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { protectTransition } from './updates';
 import { LearningPdfDownload, LearningPdfPicker } from './LearningPdf';
 import { LearningPreview } from './LearningPreview';
@@ -27,6 +36,7 @@ export default function LearningClasses({
   guard,
   blocked,
   checking = false,
+  listRevision = 0,
   canOperate = allowOperation,
   pdfMaterials,
 }: {
@@ -35,6 +45,7 @@ export default function LearningClasses({
   guard: RefObject<LearningExitGuard | null>;
   blocked: boolean;
   checking?: boolean;
+  listRevision?: number;
   canOperate?: () => boolean;
   pdfMaterials?: boolean;
 }) {
@@ -50,7 +61,7 @@ export default function LearningClasses({
   const [maintenance, manage] = useState(false);
   const maintenanceGuard = useRef<(() => boolean) | null>(null);
   const [items, setItems] = useState<Item[]>([]),
-    [after, cursor] = useState<string>(),
+    [pages, setPages] = useState(1),
     [more, next] = useState(false),
     [cycle, reload] = useState(0);
   const [session, select] = useState<LearningSession>(),
@@ -61,6 +72,14 @@ export default function LearningClasses({
     [remote, compare] = useState<z.infer<typeof detail>>();
   const [touchFocus, setTouchFocus] = useState(false);
   const [online, network] = useState(navigator.onLine);
+  const loadedPage = useRef<{
+    cycle: number;
+    pages: number;
+    revision: number;
+    activity: number;
+    send: Transport;
+    items: Item[];
+  }>(undefined);
   const [, refresh] = useState(0);
   const render = useCallback(() => refresh((n) => n + 1), []);
   const token = useRef(0),
@@ -75,7 +94,7 @@ export default function LearningClasses({
     release.current?.();
     release.current = undefined;
   }, []);
-  useEffect(() => end, [end]);
+  useLayoutEffect(() => end, [end]);
   useEffect(() => {
     const update = () => network(navigator.onLine);
     window.addEventListener('online', update);
@@ -86,27 +105,53 @@ export default function LearningClasses({
     };
   }, []);
   useEffect(() => {
-    let active = true;
+    if (blocked || !online) loadedPage.current = undefined;
     if (session || denied || blocked || checking || !online) return;
-    wait(true);
-    notice('');
-    void send('classlist', { activity, after })
-      .then((raw) => {
-        if (active) {
-          const page = list.parse(raw);
-          if (page.some((i) => i.activity !== activity || i.deleted))
-            throw Error('Listado inesperado');
-          setItems((old) =>
-            after
-              ? [...old.filter((item) => !page.some(({ id }) => id === item.id)), ...page]
-              : page,
-          );
-          next(page.length === 20);
-        }
-      })
+    const previous = loadedPage.current;
+    const loaded =
+      previous?.activity === activity && previous.cycle === cycle && previous.send === send
+        ? previous
+        : undefined;
+    if (loaded?.pages === pages && loaded.revision === listRevision) return;
+    let active = true;
+    const foreground = !loaded || loaded.pages !== pages;
+    if (foreground) {
+      wait(true);
+      notice('');
+    }
+    async function fetchPages() {
+      const append = loaded?.revision === listRevision && loaded.pages + 1 === pages;
+      const updated = append ? [...loaded.items] : [];
+      let hasMore = false;
+      for (let index = append ? loaded.pages : 0; index < pages; index++) {
+        const page = list.parse(await send('classlist', { activity, after: updated.at(-1)?.id }));
+        if (!active) return;
+        if (page.some((item) => item.activity !== activity || item.deleted))
+          throw Error('Listado inesperado');
+        updated.push(...page);
+        hasMore = page.length === 20;
+        if (!hasMore) break;
+      }
+      if (active) {
+        loadedPage.current = {
+          activity,
+          pages,
+          cycle,
+          send,
+          revision: listRevision,
+          items: updated,
+        };
+        setItems(updated);
+        next(hasMore);
+      }
+    }
+    void fetchPages()
       .catch((err: unknown) => {
-        if (active) {
-          if ([401, 403].includes(statusOf(err))) deny(true);
+        if (!active) return;
+        if ([401, 403].includes(statusOf(err))) {
+          setItems([]);
+          deny(true);
+        } else if (foreground) {
           notice('No se pudo consultar la lista de clases.');
         }
       })
@@ -116,7 +161,7 @@ export default function LearningClasses({
     return () => {
       active = false;
     };
-  }, [activity, after, cycle, session, send, denied, blocked, checking, online]);
+  }, [activity, pages, cycle, listRevision, session, send, denied, blocked, checking, online]);
   useEffect(() => {
     guard.current = (proceed) => {
       if (uploading.current) {
@@ -167,12 +212,13 @@ export default function LearningClasses({
     };
   }, [guard, confirm]);
   async function open(id?: string) {
+    if (unavailable.current || !canOperate()) return;
     const generation = ++token.current;
     wait(true);
     notice('');
     try {
       const unlock = await protectTransition('draft');
-      if (token.current !== generation) {
+      if (token.current !== generation || unavailable.current || !canOperate()) {
         unlock();
         return;
       }
@@ -273,7 +319,7 @@ export default function LearningClasses({
     end();
     select(undefined);
     setItems([]);
-    cursor(undefined);
+    setPages(1);
     reload((n) => n + 1);
   }
   async function compareRemote() {
@@ -305,7 +351,7 @@ export default function LearningClasses({
           onClick={() => {
             if (maintenanceGuard.current?.() !== false) {
               manage(false);
-              cursor(undefined);
+              setPages(1);
               reload((n) => n + 1);
             }
           }}
@@ -326,11 +372,18 @@ export default function LearningClasses({
     return (
       <section className="fac-card learning learning-index">
         <div className="learning-index-actions">
-          <button disabled={loading || blocked || checking} onClick={() => manage(true)}>
+          <button
+            disabled={loading || blocked}
+            aria-disabled={checking || undefined}
+            onClick={() => {
+              if (!unavailable.current && canOperate()) manage(true);
+            }}
+          >
             Historial y papelera
           </button>
           <button
-            disabled={loading || blocked || checking}
+            disabled={loading || blocked}
+            aria-disabled={checking || undefined}
             className="learning-create"
             onClick={() => void open()}
           >
@@ -341,13 +394,24 @@ export default function LearningClasses({
           {message ||
             (loading ? 'Cargando clases…' : !items.length ? 'Todavía no hay clases.' : '')}
         </p>
-        {message && <button onClick={() => reload((n) => n + 1)}>Reintentar</button>}
+        {message && (
+          <button
+            disabled={blocked}
+            aria-disabled={checking || undefined}
+            onClick={() => {
+              if (!unavailable.current && canOperate()) reload((n) => n + 1);
+            }}
+          >
+            Reintentar
+          </button>
+        )}
         <ul className="learning-class-list">
           {items.map((i) => (
             <li key={i.id} className="learning-class-item">
               <button
                 className="learning-class-open"
-                disabled={loading || blocked || checking}
+                disabled={loading || blocked}
+                aria-disabled={checking || undefined}
                 onClick={() => void open(i.id)}
               >
                 Clase {i.number}
@@ -361,7 +425,8 @@ export default function LearningClasses({
                 </span>
                 {i.publishedVersion && (
                   <button
-                    disabled={loading || blocked || checking || !online}
+                    disabled={loading || blocked || !online}
+                    aria-disabled={checking || undefined}
                     onClick={async () => {
                       if (!canOperate()) return;
                       const selected = await open(i.id);
@@ -389,7 +454,13 @@ export default function LearningClasses({
           ))}
         </ul>
         {more && (
-          <button disabled={loading} onClick={() => cursor(items.at(-1)?.id)}>
+          <button
+            disabled={loading || blocked}
+            aria-disabled={checking || undefined}
+            onClick={() => {
+              if (!unavailable.current && canOperate()) setPages((value) => value + 1);
+            }}
+          >
             Ver más
           </button>
         )}
@@ -481,19 +552,31 @@ export default function LearningClasses({
         </Suspense>
         <section className="learning-attachments" aria-labelledby="learning-attachments">
           <h3 id="learning-attachments" className="learning-section-label">
-            Material adjunto de clase
+            Materiales de la clase
           </h3>
-          <h4>Enlaces</h4>
+          <div className="learning-material-heading">
+            <h4>Enlaces</h4>
+            <button
+              type="button"
+              disabled={draft.materials.length >= 50}
+              onClick={() =>
+                session.edit({ ...draft, materials: [...draft.materials, { title: '', url: '' }] })
+              }
+            >
+              <span aria-hidden="true">+ </span>Agregar enlace
+            </button>
+          </div>
           {draft.materials.map((material, index) => {
             if ('pdfId' in material) return null;
             const normalized = normalizeLearningUrl(material.url);
             const invalid = Boolean(material.url.trim()) && !normalized;
+            const valid = normalized && material.url === normalized;
             const feedbackId = 'learning-link-feedback-' + index;
             return (
               <div key={index} className="learning-attachment-row">
                 <div className="learning-link-fields">
                   <label>
-                    <span className="learning-section-label">Nombre del enlace</span>
+                    <span>Nombre del enlace</span>
                     <input
                       value={material.title}
                       onChange={(event) =>
@@ -506,9 +589,10 @@ export default function LearningClasses({
                       }
                     />
                   </label>
-                  <label>
-                    <span className="learning-section-label">Enlace</span>
+                  <label htmlFor={'learning-link-url-' + index}>Dirección web</label>
+                  <div className="learning-link-url">
                     <input
+                      id={'learning-link-url-' + index}
                       inputMode="url"
                       autoCapitalize="none"
                       spellCheck={false}
@@ -524,23 +608,15 @@ export default function LearningClasses({
                         })
                       }
                     />
-                  </label>
-                  {invalid && <p id={feedbackId}>Ingresá un dominio o un enlace HTTPS válido.</p>}
-                  {normalized && (
-                    <p className="learning-link-result" id={feedbackId}>
-                      <CircleCheck size={16} aria-hidden="true" />
-                      <span>
-                        {material.url === normalized ? (
-                          'Enlace válido'
-                        ) : (
-                          <>
-                            Se guardará como <br />
-                            {normalized}
-                          </>
-                        )}
+                    {valid && (
+                      <span className="learning-check" id={feedbackId}>
+                        <Check size={14} aria-hidden="true" />
+                        <span className="learning-sr-only">Dirección HTTPS válida.</span>
                       </span>
-                    </p>
-                  )}
+                    )}
+                  </div>
+                  {invalid && <p id={feedbackId}>Ingresá un dominio o un enlace HTTPS válido.</p>}
+                  {normalized && !valid && <p id={feedbackId}>Se guardará como {normalized}</p>}
                 </div>
                 <button
                   type="button"
@@ -559,84 +635,12 @@ export default function LearningClasses({
               </div>
             );
           })}
-          <button
-            type="button"
-            className="learning-add"
-            disabled={draft.materials.length >= 50}
-            onClick={() =>
-              session.edit({ ...draft, materials: [...draft.materials, { title: '', url: '' }] })
-            }
-          >
-            Agregar enlace
-          </button>
-          {(pdfMaterials || draft.materials.some((material) => 'pdfId' in material)) && (
-            <h4>PDF</h4>
-          )}
-          {draft.materials.map(
-            (material, index) =>
-              'pdfId' in material && (
-                <div key={material.pdfId} className="learning-attachment-row learning-pdf-row">
-                  <div className="learning-pdf-item">
-                    <div className="learning-pdf-summary">
-                      <FileText size={18} aria-hidden="true" />
-                      <div>
-                        <LearningPdfDownload
-                          title={material.title}
-                          compact
-                          disabled={checking || !online}
-                          download={() => download(material.pdfId)}
-                        />
-                        {session.confirmed.materials.some(
-                          (entry) =>
-                            'pdfId' in entry &&
-                            entry.pdfId === material.pdfId &&
-                            entry.title === material.title,
-                        ) ? (
-                          <span className="learning-pdf-saved" role="status">
-                            <CircleCheck size={16} aria-hidden="true" /> Guardado
-                          </span>
-                        ) : (
-                          <span className="learning-pdf-saving" role="status">
-                            Guardado pendiente
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <details>
-                      <summary>Editar nombre</summary>
-                      <label>
-                        Nombre del PDF
-                        <input
-                          value={material.title}
-                          onChange={(event) =>
-                            session.edit({
-                              ...draft,
-                              materials: draft.materials.map((entry, position) =>
-                                position === index
-                                  ? { ...material, title: event.target.value }
-                                  : entry,
-                              ),
-                            })
-                          }
-                        />
-                      </label>
-                    </details>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={'Quitar PDF ' + material.title + ' del borrador'}
-                    onClick={() =>
-                      session.edit({
-                        ...draft,
-                        materials: draft.materials.filter((_, position) => index !== position),
-                      })
-                    }
-                  >
-                    <Trash2 aria-hidden="true" size={18} />
-                  </button>
-                </div>
-              ),
-          )}
+          {(!pdfMaterials || !classId) &&
+            (pdfMaterials || draft.materials.some((material) => 'pdfId' in material)) && (
+              <div className="learning-material-heading">
+                <h4>PDF</h4>
+              </div>
+            )}
           {pdfMaterials &&
             (classId ? (
               <LearningPdfPicker
@@ -677,6 +681,55 @@ export default function LearningClasses({
             ) : (
               <p>Escribí un título y esperá el primer guardado para adjuntar un PDF.</p>
             ))}
+          {draft.materials.map(
+            (material, index) =>
+              'pdfId' in material && (
+                <div key={material.pdfId} className="learning-pdf-row">
+                  <details className="learning-pdf-name-details">
+                    <summary aria-label={'Ver nombre completo de ' + material.title}>
+                      <FileText size={18} aria-hidden="true" />
+                    </summary>
+                    <p>{material.title}</p>
+                  </details>
+                  <div className="learning-pdf-file">
+                    <LearningPdfDownload
+                      title={material.title}
+                      compact
+                      disabled={checking || !online}
+                      download={() => download(material.pdfId)}
+                    />
+                  </div>
+                  {session.confirmed.materials.some(
+                    (entry) =>
+                      'pdfId' in entry &&
+                      entry.pdfId === material.pdfId &&
+                      entry.title === material.title,
+                  ) ? (
+                    <span className="learning-check" role="status">
+                      <Check size={14} aria-hidden="true" />
+                      <span className="learning-sr-only">Guardado</span>
+                    </span>
+                  ) : (
+                    <span className="learning-pdf-saving" role="status">
+                      Guardado pendiente
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="learning-pdf-remove"
+                    aria-label={'Quitar PDF ' + material.title + ' del borrador'}
+                    onClick={() =>
+                      session.edit({
+                        ...draft,
+                        materials: draft.materials.filter((_, position) => index !== position),
+                      })
+                    }
+                  >
+                    <Trash2 aria-hidden="true" size={18} />
+                  </button>
+                </div>
+              ),
+          )}
         </section>
       </fieldset>
       <p className="learning-feedback" role="status">

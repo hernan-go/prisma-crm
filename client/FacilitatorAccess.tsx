@@ -135,6 +135,14 @@ function temporarilyUnavailable(error: unknown) {
     error.status >= 500
   );
 }
+function workspaceScope(profile?: FacilitatorWorkspaceProfile) {
+  return JSON.stringify([
+    profile?.user,
+    profile?.canDelegate,
+    !!profile?.pdfMaterials,
+    profile?.activities.map(({ id }) => id).sort((left, right) => left - right),
+  ]);
+}
 function choices(items: Item[]) {
   return items.map((item) => (
     <option key={item.id} value={item.id}>
@@ -165,7 +173,13 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     validationPending.current = value;
     renderRevalidation(value);
   }, []);
-  const [generation, setGeneration] = useState(0);
+  const [agenda, setAgenda] = useState({ revision: 0, invalidatedAt: 0 });
+  const refreshAgenda = useCallback((invalidate = false) => {
+    setAgenda(({ revision, invalidatedAt }) => ({
+      revision: revision + 1,
+      invalidatedAt: invalidate ? revision + 1 : invalidatedAt,
+    }));
+  }, []);
 
   const rememberAvailable = canRememberOwner(administration);
   const [rememberedOwner, setRememberedOwner] = useState(() =>
@@ -179,9 +193,17 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now);
-  const activeProfile = delegated ?? (proof ? ownerWorkspace : personal);
-  const workspaceKey = JSON.stringify([activeProfile?.user, delegated?.id, !!proof, ownerId]);
-  const authorityKey = useMemo(() => ({ workspaceKey, proof }), [workspaceKey, proof]);
+  const workspaceProfile = proof ? ownerWorkspace : personal;
+  const profileScope = workspaceScope(workspaceProfile);
+  const activeProfile = delegated ?? workspaceProfile;
+  const workspaceKey = JSON.stringify([
+    delegated
+      ? [delegated.user, delegated.id, delegated.activity, !!workspaceProfile?.pdfMaterials]
+      : profileScope,
+    !!proof,
+    ownerId,
+  ]);
+  const authorityKey = useMemo(() => ({ workspaceId: crypto.randomUUID() }), [workspaceKey, proof]);
   const authority = useRef({ key: authorityKey, expiry: 0, offline: true });
   useLayoutEffect(() => {
     authority.current = {
@@ -211,9 +233,9 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     if (!canOperate()) throw new RequestFailure(503);
   }, [canOperate, currentAuthority]);
   const learning = useCallback(
-    async (action: string, body: unknown) => {
+    async <T,>(action: string, body: unknown) => {
       assertCanDispatch();
-      const result = await facilitatorRequest<unknown>(
+      const result = await facilitatorRequest<T>(
         administration,
         action,
         body,
@@ -227,11 +249,8 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     [administration, assertCanDispatch, currentAuthority, proof, delegated?.id],
   );
   const loadAgenda = useCallback(
-    (activity: number) =>
-      canOperate()
-        ? send<FacilitatorAgenda>('agenda', { activity }, delegated ? '' : proof, delegated?.id)
-        : Promise.reject(new RequestFailure(503)),
-    [delegated, proof, send, canOperate],
+    (activity: number) => learning<FacilitatorAgenda>('agenda', { activity }),
+    [learning],
   );
   // Transfer the already acquired write lease without a gap when work leaves
   // a delegation or an uncertain outcome. React rendering is not the barrier.
@@ -383,26 +402,30 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     if (!delegated) return;
     let active = true;
     let checking = false;
+    const isCurrent = () => active && authority.current.key === authorityKey;
     const check = async () => {
       if (
+        !isCurrent() ||
         checking ||
         busyRef.current ||
         document.visibilityState === 'hidden' ||
         Date.now() >= delegated.expiresAt
       )
         return;
-      const checkingScope = authority.current.key;
-      const isCurrent = () => active && authority.current.key === checkingScope;
       checking = true;
       setRevalidating(true);
       try {
         await send('activity', { activity: delegated.activity }, '', delegated.id);
-        if (isCurrent()) setLearningOffline(false);
+        if (isCurrent() && Date.now() < delegated.expiresAt) {
+          setLearningOffline(false);
+          refreshAgenda();
+        }
       } catch (error) {
         if (isCurrent()) {
           if (temporarilyUnavailable(error) && Date.now() < delegated.expiresAt) {
             authority.current.offline = true;
             setLearningOffline(true);
+            refreshAgenda(true);
             return;
           }
           if (!(error instanceof RequestFailure) || error.status >= 500) uncertain.current = true;
@@ -415,10 +438,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
         }
       } finally {
         checking = false;
-        if (isCurrent()) {
-          setGeneration((value) => value + 1);
-          setRevalidating(false);
-        }
+        if (isCurrent()) setRevalidating(false);
       }
     };
     const resume = () => {
@@ -426,7 +446,9 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     };
     const expiryTimer = window.setTimeout(
       () => {
+        if (!isCurrent()) return;
         active = false;
+        authority.current.expiry = 0;
         setDelegated(undefined);
         setDirectory(undefined);
         setOwnerWorkspace(undefined);
@@ -447,15 +469,22 @@ export function FacilitatorAccess({ administration = false }: { administration?:
       window.removeEventListener('pageshow', resume);
       document.removeEventListener('visibilitychange', resume);
     };
-  }, [delegated, send, setRevalidating]);
+  }, [delegated, send, setRevalidating, refreshAgenda, authorityKey]);
   useEffect(() => {
     if (delegated || (!proof && !personalId)) return;
     let active = true;
     let checking = false;
+    const expiry = !administration && (proof ? ownerWorkspace?.expiresAt : personal?.expiresAt);
+    const isCurrent = () => active && authority.current.key === authorityKey;
     const check = async () => {
-      if (checking || busyRef.current || document.visibilityState === 'hidden') return;
-      const checkingScope = authority.current.key;
-      const isCurrent = () => active && authority.current.key === checkingScope;
+      if (
+        !isCurrent() ||
+        checking ||
+        busyRef.current ||
+        document.visibilityState === 'hidden' ||
+        (expiry && Date.now() >= expiry)
+      )
+        return;
       checking = true;
       if (!administration) setRevalidating(true);
       try {
@@ -465,8 +494,13 @@ export function FacilitatorAccess({ administration = false }: { administration?:
         } else {
           const result = await send<FacilitatorWorkspaceProfile>('workspace', {}, proof);
           if (isCurrent() && (!expiry || Date.now() < expiry)) {
+            const sameScope = workspaceScope(result) === profileScope;
+            authority.current.expiry = sameScope
+              ? Math.min(authority.current.expiry, result.expiresAt)
+              : 0;
             setLearningOffline(false);
             (proof ? setOwnerWorkspace : setPersonal)(result);
+            refreshAgenda();
           }
         }
       } catch (error) {
@@ -474,6 +508,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
           if (!administration && temporarilyUnavailable(error) && Date.now() < (expiry || 0)) {
             authority.current.offline = true;
             setLearningOffline(true);
+            refreshAgenda(true);
             return;
           }
           authority.current.expiry = 0;
@@ -489,10 +524,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
         }
       } finally {
         checking = false;
-        if (isCurrent() && !administration) {
-          setGeneration((value) => value + 1);
-          setRevalidating(false);
-        }
+        if (isCurrent() && !administration) setRevalidating(false);
       }
     };
     const resume = () => {
@@ -502,11 +534,12 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     window.addEventListener('pageshow', resume);
     document.addEventListener('visibilitychange', resume);
     const timer = window.setInterval(check, 60000);
-    const expiry = !administration && (proof ? ownerWorkspace?.expiresAt : personal?.expiresAt);
     const expiryTimer = expiry
       ? window.setTimeout(
           () => {
+            if (!isCurrent()) return;
             active = false;
+            authority.current.expiry = 0;
             setPersonal(undefined);
             setOwnerWorkspace(undefined);
             setDirectory(undefined);
@@ -531,6 +564,9 @@ export function FacilitatorAccess({ administration = false }: { administration?:
     proof,
     personalId,
     setRevalidating,
+    refreshAgenda,
+    profileScope,
+    authorityKey,
     personal?.expiresAt,
     ownerWorkspace?.expiresAt,
     delegated,
@@ -920,7 +956,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
 
         {rememberAvailable && (
           <>
-            <label>
+            <label className="fac-remember-owner">
               <input
                 type="checkbox"
                 name="remember-owner"
@@ -1208,9 +1244,7 @@ export function FacilitatorAccess({ administration = false }: { administration?:
         canDelegate: false,
         activities: [{ id: delegated.activity, name: delegated.activityName }],
       }
-    : proof
-      ? ownerWorkspace
-      : personal;
+    : workspaceProfile;
   const ownerAccount = proof && (
     <button
       disabled={busy}
@@ -1230,12 +1264,13 @@ export function FacilitatorAccess({ administration = false }: { administration?:
   if (!administration && workspace) {
     return (
       <FacilitatorWorkspace
-        key={workspaceKey}
+        key={authorityKey.workspaceId}
         profile={workspace}
         actor={proof ? ownerId : workspace.user}
         learning={learning}
         loadAgenda={loadAgenda}
-        generation={generation}
+        agendaRevision={agenda.revision}
+        agendaInvalidatedAt={agenda.invalidatedAt}
         checking={revalidating}
         canOperate={canOperate}
         blocked={busy || learningOffline || Date.now() >= workspace.expiresAt}

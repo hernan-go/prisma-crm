@@ -2,7 +2,17 @@ import { normalizeWhatsAppPhone } from './whatsapp-phone';
 import logo from './assets/whatsapp-white.svg';
 import './whatsapp.css';
 
-export function WhatsAppLink({ phone, name }: { phone?: unknown; name: string }) {
+export function WhatsAppLink({
+  phone,
+  name,
+  unavailable = false,
+  canOpen,
+}: {
+  phone?: unknown;
+  name: string;
+  unavailable?: boolean;
+  canOpen?: () => boolean;
+}) {
   const number = normalizeWhatsAppPhone(phone);
   const label = number
     ? `Abrir WhatsApp de ${name} (nueva pestaña)`
@@ -10,7 +20,16 @@ export function WhatsAppLink({ phone, name }: { phone?: unknown; name: string })
   return number ? (
     <a
       className="whatsapp-link"
-      href={`https://wa.me/${number}`}
+      href={unavailable ? undefined : `https://wa.me/${number}`}
+      role={unavailable ? 'link' : undefined}
+      tabIndex={unavailable ? 0 : undefined}
+      aria-disabled={unavailable || undefined}
+      onClick={(event) => {
+        if (canOpen && !canOpen()) event.preventDefault();
+      }}
+      onAuxClick={(event) => {
+        if (canOpen && !canOpen()) event.preventDefault();
+      }}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={label}

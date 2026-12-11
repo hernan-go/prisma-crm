@@ -26,7 +26,7 @@ const weekdays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes
 type Page = (typeof destinations)[number]['label'];
 type AgendaState = {
   activity: number;
-  generation: number;
+  revision: number;
   data?: FacilitatorAgenda;
   error?: 'denied' | 'failed';
 };
@@ -36,7 +36,8 @@ export function FacilitatorWorkspace({
   actor,
   loadAgenda,
   learning,
-  generation,
+  agendaRevision = 0,
+  agendaInvalidatedAt = 0,
   checking = false,
   canOperate,
   blocked,
@@ -49,7 +50,8 @@ export function FacilitatorWorkspace({
   actor: string;
   learning?: Transport;
   loadAgenda(activity: number): Promise<FacilitatorAgenda>;
-  generation: number;
+  agendaRevision?: number;
+  agendaInvalidatedAt?: number;
   checking?: boolean;
   canOperate?: () => boolean;
   blocked: boolean;
@@ -77,10 +79,16 @@ export function FacilitatorWorkspace({
   const selected = profile.activities.find((item) => item.id === activity) ?? profile.activities[0];
   const activeId = selected?.id;
   const current =
-    result?.activity === activeId && result?.generation === generation ? result : undefined;
+    result && result.activity === activeId && result.revision >= agendaInvalidatedAt
+      ? result
+      : undefined;
   const agenda = current?.data;
-  const agendaBlocked = blocked || checking || Date.now() >= profile.expiresAt;
-  const day = selectedDay ?? agenda?.groups[0]?.day;
+  const agendaBlocked = blocked || Date.now() >= profile.expiresAt;
+  const days = [...new Set(agenda?.groups.map(({ day }) => day))].sort(
+    (left, right) => left - right,
+  );
+  const day = selectedDay !== undefined && days.includes(selectedDay) ? selectedDay : days[0];
+  if (agenda && selectedDay !== undefined && selectedDay !== day) selectDay(day);
   const shifts = (agenda?.groups.filter((group) => group.day === day) ?? []).sort(
     (first, second) => first.start.localeCompare(second.start) || first.id - second.id,
   );
@@ -99,18 +107,18 @@ export function FacilitatorWorkspace({
     .toLocaleUpperCase('es-AR');
 
   useEffect(() => {
-    if (agendaBlocked || !activeId || page !== 'Inicio') return;
+    if (agendaBlocked || checking || !activeId || page !== 'Inicio') return;
     let active = true;
     void loadAgenda(activeId).then(
       (data) => {
-        if (active) setResult({ activity: activeId, generation, data });
+        if (active) setResult({ activity: activeId, revision: agendaRevision, data });
       },
       (error: unknown) => {
         const status = (error as { status?: unknown } | null)?.status;
         if (active)
           setResult({
             activity: activeId,
-            generation,
+            revision: agendaRevision,
             error: status === 401 || status === 403 ? 'denied' : 'failed',
           });
       },
@@ -118,7 +126,7 @@ export function FacilitatorWorkspace({
     return () => {
       active = false;
     };
-  }, [activeId, agendaBlocked, attempt, generation, loadAgenda, page]);
+  }, [activeId, agendaBlocked, agendaRevision, attempt, checking, loadAgenda, page]);
 
   useEffect(() => {
     if (focusHeading.current) {
@@ -259,23 +267,21 @@ export function FacilitatorWorkspace({
             {banner}
           </div>
         )}
-        <main className="fac-page" aria-busy={blocked || checking}>
+        <main className="fac-page" aria-busy={blocked}>
           {notice}
-          <section className="fac-welcome fac-card">
-            {page === 'Inicio' && <span className="fac-kicker">Tu espacio</span>}
-            <h1 ref={heading} tabIndex={-1}>
-              {page === 'Inicio' ? `Hola, ${profile.displayName}` : page}
-              {page === 'Inicio' && <span aria-hidden="true"> ✳</span>}
+          {page === 'Clases' ? (
+            <h1 className="fac-classes-heading" ref={heading} tabIndex={-1}>
+              Clases
             </h1>
-            {page === 'Inicio' && (
-              <>
-                <p>Tu actividad, a simple vista.</p>
-                <span className="fac-sun" aria-hidden="true">
-                  ✳
-                </span>
-              </>
-            )}
-          </section>
+          ) : (
+            <section className="fac-welcome fac-card">
+              {page === 'Inicio' && <span className="fac-kicker">Tu espacio</span>}
+              <h1 ref={heading} tabIndex={-1}>
+                {page === 'Inicio' ? `Hola, ${profile.displayName}` : page}
+              </h1>
+              {page === 'Inicio' && <p>Tu actividad, a simple vista.</p>}
+            </section>
+          )}
           {page === 'Inicio' && (
             <section className="fac-card fac-agenda" aria-labelledby="fac-agenda-title">
               <div className="fac-agenda-head">
@@ -285,8 +291,7 @@ export function FacilitatorWorkspace({
                 </div>
                 {!agendaBlocked && day !== undefined && (
                   <span className="fac-count" aria-live="polite">
-                    {participantCount}{' '}
-                    <small>{participantCount === 1 ? 'inscrito' : 'inscritos'}</small>
+                    {participantCount} {participantCount === 1 ? 'inscripto' : 'inscriptos'}
                   </span>
                 )}
               </div>
@@ -318,18 +323,17 @@ export function FacilitatorWorkspace({
               ) : (
                 <>
                   <div className="fac-days" role="group" aria-label="Días de la actividad">
-                    {weekdays.map((label, weekday) => (
+                    {days.map((weekday) => (
                       <button
-                        key={label}
+                        key={weekday}
                         type="button"
                         aria-pressed={weekday === day}
                         onClick={() => selectDay(weekday)}
                       >
-                        {label}
+                        {weekdays[weekday]}
                       </button>
                     ))}
                   </div>
-                  {shifts.length === 0 && <p>No hay turnos para este día.</p>}
                   {shifts.map((shift) => (
                     <section className="fac-agenda-group" key={shift.id}>
                       <h3 className="fac-shift">
@@ -340,15 +344,16 @@ export function FacilitatorWorkspace({
                       </h3>
                       {shift.participants.length ? (
                         <>
-                          <div className="fac-columns" aria-hidden="true">
-                            <span>Participantes</span>
-                            <span>Contacto</span>
-                          </div>
                           <ul className="fac-participants" aria-label="Participantes del turno">
                             {shift.participants.map((person) => (
                               <li key={person.id}>
                                 <span>{person.name}</span>
-                                <WhatsAppLink name={person.name} phone={person.phone} />
+                                <WhatsAppLink
+                                  name={person.name}
+                                  phone={person.phone}
+                                  unavailable={checking}
+                                  canOpen={canOperate}
+                                />
                               </li>
                             ))}
                           </ul>
@@ -386,6 +391,7 @@ export function FacilitatorWorkspace({
                   activity={activeId}
                   send={learning}
                   checking={checking}
+                  listRevision={agendaRevision}
                   canOperate={canOperate}
                   guard={guard}
                   blocked={blocked}
