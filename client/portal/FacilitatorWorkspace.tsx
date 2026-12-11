@@ -1,5 +1,14 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { BookOpen, Clock, FolderOpen, House, Menu, UserRound, X } from 'lucide-react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { BookOpen, Clock, House, Menu, UserRound, X } from 'lucide-react';
 import type {
   FacilitatorAgenda,
   FacilitatorWorkspaceProfile,
@@ -19,7 +28,6 @@ const Classes = lazy(() => import('./LearningClasses'));
 const destinations = [
   { label: 'Inicio', Icon: House },
   { label: 'Clases', Icon: BookOpen },
-  { label: 'Materiales', Icon: FolderOpen },
   { label: 'Cuenta', Icon: UserRound },
 ] as const;
 const weekdays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -73,6 +81,7 @@ export function FacilitatorWorkspace({
   const [themeWarning, setThemeWarning] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
   const drawerTrigger = useRef<HTMLButtonElement>(null);
+  const drawerWasOpen = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusHeading = useRef(false);
   const drawerTitle = useId();
@@ -134,6 +143,14 @@ export function FacilitatorWorkspace({
       heading.current?.focus();
     }
   }, [page]);
+
+  useLayoutEffect(() => {
+    if ((!menu || agendaBlocked) && (drawer.current?.open || drawerWasOpen.current)) {
+      drawerWasOpen.current = false;
+      drawer.current?.close();
+      heading.current?.focus();
+    }
+  }, [agendaBlocked, menu]);
 
   function guarded(proceed: () => void) {
     if (guard.current?.(proceed) !== false) proceed();
@@ -247,16 +264,23 @@ export function FacilitatorWorkspace({
             <span className="fac-avatar" aria-hidden="true">
               {initials || 'PR'}
             </span>
-            <button
-              className="fac-icon-button"
-              type="button"
-              ref={drawerTrigger}
-              aria-label="Abrir menú"
-              aria-haspopup="dialog"
-              onClick={() => drawer.current?.showModal()}
-            >
-              <Menu size={22} aria-hidden="true" />
-            </button>
+            {menu && (
+              <button
+                className="fac-icon-button fac-menu-trigger"
+                type="button"
+                ref={drawerTrigger}
+                aria-label="Abrir menú"
+                aria-haspopup="dialog"
+                disabled={agendaBlocked}
+                onClick={() => {
+                  if (agendaBlocked || !drawer.current) return;
+                  drawer.current.showModal();
+                  drawerWasOpen.current = true;
+                }}
+              >
+                <Menu size={22} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </header>
         {banner && (
@@ -400,7 +424,7 @@ export function FacilitatorWorkspace({
             ) : (
               <p>No hay una actividad autorizada disponible.</p>
             ))}
-          {((page === 'Clases' && !learning) || page === 'Materiales') && (
+          {page === 'Clases' && !learning && (
             <section className="fac-card fac-unavailable">
               <p>Esta sección todavía no está disponible en el portal.</p>
             </section>
@@ -410,48 +434,54 @@ export function FacilitatorWorkspace({
       <nav className="fac-bottom" aria-label="Navegación principal móvil">
         {navigation}
       </nav>
-      <dialog
-        ref={drawer}
-        className="fac-drawer"
-        aria-labelledby={drawerTitle}
-        onClick={(event) => {
-          if (event.target !== event.currentTarget) return;
-          const bounds = event.currentTarget.getBoundingClientRect();
-          if (
-            event.clientX < bounds.left ||
-            event.clientX > bounds.right ||
-            event.clientY < bounds.top ||
-            event.clientY > bounds.bottom
-          )
-            event.currentTarget.close();
-        }}
-        onClose={() => drawerTrigger.current?.focus()}
-      >
-        <header>
-          <h2 id={drawerTitle}>Menú</h2>
-          <button
-            type="button"
-            autoFocus
-            aria-label="Cerrar menú"
-            onClick={() => drawer.current?.close()}
-          >
-            <X size={22} aria-hidden="true" />
-          </button>
-        </header>
-        <nav aria-label="Menú del portal">
-          {destinations.map(({ label, Icon }) => (
+      {menu && (
+        <dialog
+          ref={drawer}
+          className="fac-drawer"
+          aria-labelledby={drawerTitle}
+          onClick={(event) => {
+            if (event.target !== event.currentTarget) return;
+            const bounds = event.currentTarget.getBoundingClientRect();
+            if (
+              event.clientX < bounds.left ||
+              event.clientX > bounds.right ||
+              event.clientY < bounds.top ||
+              event.clientY > bounds.bottom
+            )
+              event.currentTarget.close();
+          }}
+          onClose={() => {
+            if (drawer.current?.open) return;
+            drawerWasOpen.current = false;
+            if (document.activeElement === document.body) drawerTrigger.current?.focus();
+          }}
+        >
+          <header>
+            <h2 id={drawerTitle}>Menú</h2>
             <button
-              key={label}
               type="button"
-              aria-current={label === page ? 'page' : undefined}
-              onClick={() => navigate(label)}
+              autoFocus
+              aria-label="Cerrar menú"
+              onClick={() => drawer.current?.close()}
             >
-              <Icon size={19} aria-hidden="true" /> {label}
+              <X size={22} aria-hidden="true" />
             </button>
-          ))}
-        </nav>
-        {!blocked && <div onClickCapture={(event) => guardButton(event)}>{menu}</div>}
-      </dialog>
+          </header>
+          <nav aria-label="Menú del portal">
+            {destinations.map(({ label, Icon }) => (
+              <button
+                key={label}
+                type="button"
+                aria-current={label === page ? 'page' : undefined}
+                onClick={() => navigate(label)}
+              >
+                <Icon size={19} aria-hidden="true" /> {label}
+              </button>
+            ))}
+          </nav>
+          {!agendaBlocked && <div onClickCapture={(event) => guardButton(event)}>{menu}</div>}
+        </dialog>
+      )}
     </div>
   );
 }

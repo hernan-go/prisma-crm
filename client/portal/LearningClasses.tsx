@@ -6,6 +6,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -251,6 +252,8 @@ export default function LearningClasses({
     setItems([]);
     deny(true);
   }, [revoked, end]);
+  const headingId = useId();
+  const statusId = useId();
   const draft = session?.draft;
   const canAutosave = session?.canAutosave;
   useEffect(() => {
@@ -501,15 +504,22 @@ export default function LearningClasses({
     >
       {dialog}
       <header className="learning-document-header">
-        <button type="button" aria-label="Volver a clases" onClick={requestBack}>
-          <ChevronLeft aria-hidden="true" size={22} />
-        </button>
-        <h2>
-          {session.row ? 'Clase ' + String(session.row.number).padStart(2, '0') : 'Nueva clase'}
+        <h2 aria-labelledby={headingId}>
+          <button
+            type="button"
+            aria-label="Volver a clases"
+            aria-describedby={headingId + ' ' + statusId}
+            onClick={requestBack}
+          >
+            <ChevronLeft aria-hidden="true" size={22} />
+            <span className="learning-document-title" id={headingId}>
+              {session.row ? 'Clase ' + String(session.row.number).padStart(2, '0') : 'Nueva clase'}
+            </span>
+            <span className="learning-publication" data-tone={publication.tone} id={statusId}>
+              {publication.label}
+            </span>
+          </button>
         </h2>
-        <span className="learning-publication" data-tone={publication.tone}>
-          {publication.label}
-        </span>
       </header>
       <fieldset className="learning-draft" aria-label="Borrador" disabled={blocked} inert={blocked}>
         <label className="learning-title">

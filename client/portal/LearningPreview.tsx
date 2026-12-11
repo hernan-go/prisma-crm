@@ -77,7 +77,7 @@ export function LearningPreview({
       )}
       {value.materials.length > 0 && (
         <section>
-          <h3>Materiales</h3>
+          <h3 className="learning-preview-field-label">Materiales:</h3>
           {links.length > 0 && (
             <ul className="learning-preview-links">
               {links.map((link, index) => (

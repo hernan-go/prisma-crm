@@ -1,6 +1,6 @@
 # OBERON-SYSTEM — Roadmap
 
-PWA-6C.3-R1 integrada. PWA-6C-UX requiere revisión independiente y aceptación móvil física del propietario antes de liberar. Para PWA-7 quedan los controles individuales + y − de tamaño de lectura y la descarga de PDF bajo la autorización del estudiante sobre la versión publicada. [PWA-6C-UX](iterations/2026-12-pwa-6c-ux.md).
+PWA-6C.3-R1 integrada. PWA-6C-UX-R4.3 está integrada, desplegada y aceptada. R4.4 permanece como candidata local para revisión independiente. PWA-6D sigue pendiente del cierre de PWA-6C. Para PWA-7 quedan los controles individuales + y − de tamaño de lectura y la descarga de PDF bajo la autorización del estudiante sobre la versión publicada. [PWA-6C-UX](iterations/2026-12-pwa-6c-ux.md).
 
 PWA-6B.3 F2/F3 integrada y desplegada. Aceptación Android parcial acreditada. La aceptación excepcional del riesgo de drenaje aplica solo a esta transición de piloto sin usuarios externos. Pendientes de cierre: reanudación personal física, iOS, actualización natural del icono, reversión productiva y compatibilidad con assets históricos. Checkbox de UUID, mejora estética no bloqueante. Las secciones históricas de 6B.2 y la secuencia A4 no reflejan el estado vigente de 6B.3. [Evidencia y pendientes](iterations/2026-12-pwa-6b3-f2.md)
 

@@ -8,9 +8,15 @@
   margin: 0.25rem;
 }
 .learning {
+  --learning-preview-label: #ccdfed;
+  --learning-preview-label-ink: #345267;
   display: grid;
   gap: 1rem;
   min-width: 0;
+}
+.fac-workspace[data-theme='dark'] .learning {
+  --learning-preview-label: #405a6b;
+  --learning-preview-label-ink: #d8e8f3;
 }
 .learning fieldset {
   min-width: 0;
@@ -236,13 +242,17 @@
 }
 
 .learning .learning-index-actions button {
-  flex: 1 1 8rem;
+  flex: 1 1 max-content;
   min-inline-size: 0;
   min-block-size: 44px;
   padding: 0.45rem 0.55rem;
   font-size: 0.875rem;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.learning .learning-index-actions button:first-child {
+  flex-grow: 1.35;
 }
 
 .learning .learning-create {
@@ -388,25 +398,36 @@
   color: var(--ink);
 }
 
-.learning-document-header {
+.learning .learning-document-header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.learning .learning-document-header button {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0.5rem 0.6rem;
   background: var(--bar);
-  border: 1px solid var(--border);
   border-radius: 0.85rem;
-  padding: 0.25rem 0.6rem 0.25rem 0;
+  text-align: start;
+  white-space: normal;
 }
 
-.learning-document-header h2 {
+.learning-document-header svg {
+  flex: none;
+}
+
+.learning-document-title {
   flex: 1 1 auto;
-  margin: 0;
-  font-size: 1rem;
+  min-inline-size: 0;
+  font-weight: 700;
   text-transform: uppercase;
 }
 
-.learning-document-header button,
 .learning-document .learning-attachment-row > button:last-child {
   display: grid;
   place-items: center;
@@ -796,11 +817,22 @@
   font-weight: 650;
 }
 
-.learning-preview-field-label {
+.learning-preview .learning-preview-field-label {
   display: block;
-  color: var(--muted);
+  box-sizing: border-box;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  margin-block: 0.25rem 0.45rem;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--learning-preview-label, #ccdfed);
+  color: var(--learning-preview-label-ink, #345267);
   font-size: 0.8rem;
   font-weight: 650;
+}
+
+.learning-preview > :is(div, section) + :is(div, section) {
+  margin-block-start: 0.75rem;
 }
 
 .learning-preview .learning-preview-links {
