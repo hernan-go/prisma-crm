@@ -95,6 +95,24 @@ export function createApp(
     if (req.path !== '/app/facilitadores') return res.redirect(307, '/app/facilitadores');
     return res.sendFile('portal.html', { root: resolve('dist/client') });
   });
+  if (hosts?.portal) {
+    const options = portalEnvironment(true);
+    const participant = createPortalHttp(
+      options,
+      options
+        ? { origin: hosts.portal, csrfKey: options.csrfKey, sessions: options.sessions }
+        : portalRecoveryEnvironment(hosts.portal),
+      undefined,
+      undefined,
+      hosts.portal,
+    );
+    app.use('/api/portal', (req, res, next) =>
+      res.locals.participantOrigin ? participant.api(req, res, next) : next(),
+    );
+    app.use('/app', (req, res, next) =>
+      res.locals.participantOrigin ? participant.app(req, res, next) : next(),
+    );
+  }
   app.use('/api/portal', portal.api);
   app.use('/app', portal.app);
   app.use(bindingRouter(binding));

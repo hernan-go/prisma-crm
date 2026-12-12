@@ -133,7 +133,7 @@ La configuración local de CI tiene dos fases: primero `verify` ejecuta lint, bu
 | education-db.test.ts         | Exige solo marcador; prepara 001–022, prueba preflight parcial/replay de 023 y servicios educativos más API administrativa sobre personas, identidades y actividades sintéticas; sin estado heredado de otra suite   |
 | facilitator-db.test.ts | Exige solo marcador. Prepara 001–025 y comprueba el preflight parcial de 026, el registro único de 026 y 027 y la reanudación en una instancia propia. |
 | learning-db.test.ts | Exige solo marcador. Aplica 001–027, verifica parcial y replay de 028 y 029 y prueba clases, versiones, intenciones, carreras, recuperación y auditoría en una instancia propia. |
-| notifications-db.test.ts | Exige solo marcador. Prepara 001–031, verifica parcial y replay de 032, aislamiento del piloto, D10, revocaciones, concurrencia y recuperación. |
+| notifications-db.test.ts | Exige solo marcador. Prepara 001–031, verifica aplicación parcial y repetición de 032 y 033, Google simulado, login HTTP, sesiones de participante, aislamiento del piloto, D10, revocaciones, concurrencia y recuperación. |
 
 Cada entrada invoca exactamente un archivo con `npx vitest run --no-file-parallelism --hookTimeout=30000 "${{ matrix.suite }}"`. El hookTimeout admite la preparación desde cero. Para una ejecución manual autorizada, usar ese comando sustituyendo la expresión de GitHub por una única ruta de la tabla y configurar `RUN_DB_TESTS=true` junto a la acreditación. Cada suite requiere un entorno temporal nuevo e independiente preparado según esta sección; no ejecutar la siguiente sobre el estado dejado por la anterior. No usar `npm test` general con RUN_DB_TESTS habilitado sobre un esquema compartido.
 

@@ -181,6 +181,30 @@ export function hostBoundary(
         return res.sendStatus(404);
       return next();
     }
+    if (
+      path === '/api/portal/auth/logout-csrf' ||
+      path === '/api/portal/auth/logout' ||
+      path === '/app/auth/recovery'
+    ) {
+      // A disabled pilot must still allow same-origin session revocation.
+      if (!process.env.PORTAL_CSRF_KEY) return res.sendStatus(404);
+      res.locals.participantOrigin = config.portal;
+      return next();
+    }
+    if (
+      /^\/api\/portal\/auth\/(?:session|google\/(?:start|callback|finish))$/.test(path) ||
+      path === '/app/auth/return'
+    ) {
+      if (!config.enabled) return res.sendStatus(503);
+      if (
+        !process.env.NOTIFICATION_PILOT ||
+        process.env.NOTIFICATION_PILOT === 'purge-only' ||
+        !process.env.PARTICIPANT_GOOGLE_REDIRECT_URI
+      )
+        return res.sendStatus(404);
+      res.locals.participantOrigin = config.portal;
+      return next();
+    }
     if (!read) return res.sendStatus(entries.includes(path) ? 405 : 404);
     if (!config.enabled) return res.sendStatus(503);
     if (path === '/' || path === '/app') return redirect('/app/');

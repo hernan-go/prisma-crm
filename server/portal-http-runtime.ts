@@ -21,30 +21,36 @@ export function portalPresentationSessions(
   };
 }
 
-export function portalRecoveryEnvironment(): PortalRecoveryOptions | undefined {
-  if (!process.env.APP_URL || !process.env.PORTAL_CSRF_KEY) return undefined;
+export function portalRecoveryEnvironment(
+  participantOrigin?: string,
+): PortalRecoveryOptions | undefined {
+  const origin = participantOrigin ?? process.env.APP_URL;
+  if (!origin || !process.env.PORTAL_CSRF_KEY) return undefined;
   return {
-    origin: process.env.APP_URL,
+    origin,
     csrfKey: process.env.PORTAL_CSRF_KEY,
-    sessions: createPortalSessionService(),
+    sessions: createPortalSessionService(Boolean(participantOrigin)),
   };
 }
 
 // Optional composition only. Missing configuration never queries DB or activates policy.
-export function portalEnvironment(): PortalHttpOptions | undefined {
+export function portalEnvironment(participant = false): PortalHttpOptions | undefined {
   try {
-    if (!process.env.PORTAL_GOOGLE_REDIRECT_URI || !process.env.PORTAL_CSRF_KEY) return undefined;
+    const redirect = participant
+      ? process.env.PARTICIPANT_GOOGLE_REDIRECT_URI
+      : process.env.PORTAL_GOOGLE_REDIRECT_URI;
+    if (!redirect || !process.env.PORTAL_CSRF_KEY) return undefined;
     return {
       google: {
         clientId: process.env.GOOGLE_CLIENT_ID!,
         clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
-        redirectUri: process.env.PORTAL_GOOGLE_REDIRECT_URI,
+        redirectUri: redirect,
         activeKeyId: process.env.OIDC_ACTIVE_KEY_ID!,
         keys: JSON.parse(process.env.OIDC_KEYS_JSON || 'null'),
       },
       csrfKey: process.env.PORTAL_CSRF_KEY,
-      sessions: portalPresentationSessions(),
-      store: mysqlPortalOidcStore(),
+      sessions: portalPresentationSessions(createPortalSessionService(participant)),
+      store: mysqlPortalOidcStore(participant),
     };
   } catch {
     return undefined;

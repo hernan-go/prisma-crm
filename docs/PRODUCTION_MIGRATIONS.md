@@ -1,8 +1,17 @@
 # OBERON-SYSTEM — Migraciones productivas
 
+## 033 · Identidad del participante piloto
+
+Candidata local, ensayada en MySQL sintético. Sin autorización productiva.
+
+- Preflight. Acreditar destino, exclusividad, respaldo general restaurable, 032 registrada, tablas InnoDB y fila única de estado id=1. Detener escrituras y mantener el piloto apagado. Verificar ausencia de registro 033, ambas columnas y los cuatro triggers de 033. En SiteGround confirmar ALTER, CREATE e INSERT para ALTER TABLE, SELECT, INSERT del registro, visibilidad de metadatos y TRIGGER sobre education_person_links. Verificar permisos efectivos del definidor para TRIGGER, SELECT y UPDATE sobre los objetos correspondientes, coexistencia de triggers y restricciones del binlog con el proveedor. Si falta un permiso, detenerse.
+- Aplicación. Seis sentencias simples separadas por punto y coma, sin DELIMITER. Cada DDL puede confirmar por separado. El migrador exige cero objetos antes o seis si ya está registrada, y comprueba cuatro triggers AFTER antes de registrar.
+- Postflight. Verificar una fila 033.sql, participant_pilot nullable en identity_portal_oidc_attempts y participant_min_seq unsigned con valor inicial cero en portal_access_state. Comparar SHOW CREATE TABLE y SHOW CREATE TRIGGER contra 033, incluidos definidor y cuerpos de participant_link_{update,delete}_{barrier,revoke} (dos AFTER UPDATE y dos AFTER DELETE). El recuento automático no prueba equivalencia de definiciones.
+- Recuperación. Ante cualquier discrepancia mantener el circuito cerrado, congelar escrituras e inventariar objetos, registro y último paso. No repetir a ciegas ni marcar como aplicada. Con autorización independiente restaurar el respaldo íntegro previo en aislamiento o completar solo los pasos faltantes tras cotejo manual. Revalidar esquema y registro, invalidar intentos y sesiones participantes de vigencia incierta y aplicar la recuperación conservadora de 032 si hubo restauración. Exigir autenticación nueva antes de reabrir.
+
 ## 032 · Notificaciones del piloto cerrado
 
-Candidata local aditiva, ensayada en MySQL sintético. Sin autorización productiva. Requiere 031 registrada y ausencia de objetos parciales. El cambio incorpora cinco tablas exclusivas del piloto, una fila de control y cuatro triggers de revocación. No crea ni modifica inscripciones, identidades o períodos. No habilitar el piloto durante la migración.
+Integrada en Git, aditiva, ensayada en MySQL sintético. Sin autorización productiva. Requiere 031 registrada y ausencia de objetos parciales. El cambio incorpora cinco tablas exclusivas del piloto, una fila de control y cuatro triggers de revocación. No crea ni modifica inscripciones, identidades o períodos. No habilitar el piloto durante la migración.
 
 Antes de una futura aplicación autorizada, acreditar destino, exclusividad, respaldo general restaurable, compatibilidad de triggers, permisos y registro 028–031. Revisar el archivo exacto, aplicar con escrituras detenidas y verificar tablas, índices, cascadas, triggers y una fila de control sin exhibir su valor. Confirmar el registro individual de 032. Si hay DDL parcial o diario incierto, mantener el corte y reconciliar antes de reanudar. No repetir a ciegas. Un rollback de código debe conservar los objetos y dejar el piloto apagado.
 

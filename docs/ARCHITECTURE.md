@@ -26,9 +26,13 @@ OBERON-SYSTEM es el nombre vigente del producto. PRISMA identifica a la instituc
 
 ## Portal de facilitadores — PWA-6
 
-### Notificaciones · PWA-6D.1 local
+### Notificaciones · PWA-6D.1 integrada y 6D.2-A local
 
-`POST /api/facilitators/notifications` admite preview, issue e history por actividad. El portal comprueba origen, pestaña, sesión y autoridad efectiva. La confirmación HMAC de cinco minutos vincula operación, piloto, actores, delegación, contenido, turnos y audiencia. El bloqueo institucional de withActivity serializa D10 y la emisión. El evento independiente conserva el recibo después del borrado. `POST /api/facilitators/inbox` admite list y open solo con sesión portal de participante y vínculo individual habilitado. 6D.1 no aprovisiona esas sesiones.
+`POST /api/facilitators/notifications` admite preview, issue e history por actividad. El portal comprueba origen, pestaña, sesión y autoridad efectiva. La confirmación HMAC de cinco minutos vincula operación, piloto, actores, delegación, contenido, turnos y audiencia. El bloqueo institucional de withActivity serializa D10 y la emisión. El evento independiente conserva el recibo después del borrado. `POST /api/facilitators/inbox` admite list y open solo con sesión portal de participante y vínculo individual habilitado. La bandeja y la autenticación comparten la validación de sesión, intento consumido del piloto, vigencia, época de emergencia, identidad habilitada con Google, rol participant exclusivo sin vínculo de instructor, persona activa y vínculo vigente de la lista positiva.
+
+En el origen HTTPS del portal se reutilizan el cliente Google, PKCE, CSRF, cookie segura HttpOnly y rutas de autenticación del portal. Registrar por separado `PARTICIPANT_GOOGLE_REDIRECT_URI` con ruta exacta `/api/portal/auth/google/callback`. El servidor selecciona el contexto por host. La sesión usa aplicación participant. El CRM y las dos plazas de facilitadores conservan sus reglas.
+
+033 vincula cada intento al UUID del piloto. Al deshabilitar, borrar o reasignar un vínculo activo se revocan en la misma transacción las sesiones participant del usuario anterior. Al avanzar security_seq y participant_min_seq se invalidan todos los intentos participantes pendientes previos, incluso sin identidad conocida. Otros participantes deben reiniciar el login pendiente y conservan sus sesiones vigentes. Rehabilitar exige un login nuevo para el afectado. Usar DML ordinario con triggers activos, nunca TRUNCATE ni sustitución de tablas.
 
 `NOTIFICATION_PILOT` vacío deshabilita el circuito. Solo el operador configura JSON privado con pilot (UUID exclusivo), actors (UUID autorizados), effective (UUID), activities (pares activity y groups con IDs de turnos) y recipients (pares person y user con ID y UUID o user nulo hasta habilitar expresamente la identidad). Usar exclusivamente identidades y grupos aislados de prueba. La pantalla nunca configura el alcance. Cada piloto debe usar un UUID nuevo, sin reutilizar datos sintéticos.
 

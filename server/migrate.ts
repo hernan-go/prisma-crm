@@ -35,6 +35,17 @@ export async function migrate(through?: string, directory = resolve('server/migr
       const [found] = await c.execute('SELECT name FROM schema_migrations WHERE name=?', [name]);
       if (name === '025.sql')
         await inspectPaymentSchema(c, (found as RowDataPacket[]).length ? 'registered' : 'before');
+      if (name === '033.sql') {
+        const [objects] = await c.query<
+          RowDataPacket[]
+        >(`SELECT COLUMN_NAME object_name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='portal_access_state' AND COLUMN_NAME='participant_min_seq' UNION ALL SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='identity_portal_oidc_attempts' AND COLUMN_NAME='participant_pilot'
+          UNION ALL SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME IN ('participant_link_update_barrier','participant_link_update_revoke','participant_link_delete_barrier','participant_link_delete_revoke')`);
+        const [baseline] = await c.query<RowDataPacket[]>(
+          "SELECT name FROM schema_migrations WHERE name='032.sql'",
+        );
+        if (baseline.length !== 1 || objects.length !== ((found as RowDataPacket[]).length ? 6 : 0))
+          throw Error('033.sql: baseline o esquema parcial.');
+      }
       if ((found as any[]).length) continue;
       if (name === '032.sql') {
         const [baseline] = await c.query<RowDataPacket[]>(
@@ -284,6 +295,12 @@ export async function migrate(through?: string, directory = resolve('server/migr
         if (name === '007.sql' && statement.trim().toUpperCase() === 'COMMIT')
           await requireHistoricalExpensePeriods(c);
         await c.query(statement);
+      }
+      if (name === '033.sql') {
+        const [installed] = await c.query<RowDataPacket[]>(
+          "SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE='education_person_links' AND ACTION_TIMING='AFTER' AND TRIGGER_NAME IN ('participant_link_update_barrier','participant_link_update_revoke','participant_link_delete_barrier','participant_link_delete_revoke')",
+        );
+        if (installed.length !== 4) throw Error('033.sql: postflight incompleto.');
       }
       if (name === '025.sql') await inspectPaymentSchema(c, 'created');
       try {

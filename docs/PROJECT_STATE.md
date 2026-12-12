@@ -1,6 +1,6 @@
 # OBERON-SYSTEM — Estado actual
 
-**12/12/2026.** R4.4 integrada, desplegada y aceptada. [Cierre definitivo de PWA-6C](iterations/2026-12-pwa-6c-ux.md#r44--cierre-de-pwa-6c). PWA-6D.1 tiene implementación local del backend y migración aditiva 032 en laboratorio sintético. Pendientes revisión independiente, integración, migración productiva, despliegue y aceptación. No hay envío externo, UI nueva ni habilitación de participantes.
+**12/12/2026.** R4.4 integrada, desplegada y aceptada. [Cierre definitivo de PWA-6C](iterations/2026-12-pwa-6c-ux.md#r44--cierre-de-pwa-6c). PWA-6D.1 integrada y publicada en `77d9759d1efae37899610cb0b0b6378b2b9c74e6` (CI #172 y #173, 14/14 según revisión independiente). PWA-6D.2-A local con 033 y pruebas sintéticas de identidad, pendiente de revisión e integración. Sin aplicación productiva acreditada de 032/033, despliegue, aceptación física con Google, interfaz nueva ni envío externo.
 
 ### Antecedentes de PWA-6C
 

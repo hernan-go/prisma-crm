@@ -1,6 +1,6 @@
 # OBERON-SYSTEM — Roadmap
 
-PWA-6C cerrada con [R4.4](iterations/2026-12-pwa-6c-ux.md). Sigue PWA-6D.1 (backend local), 6D.2 (interfaces y acceso mínimo) y 6D.3 (Web Push y piloto cerrado, sujeto a verificación y autorización). Luego PWA-7, incluidos tamaño de lectura y descarga autorizada de PDF publicados. PWA-AUDIO (PWA-020) es obligatoria, diferida e independiente. Después corresponde la revisión consolidada de UX/UI del CRM, incluido UX-006, y N3.
+PWA-6C cerrada con [R4.4](iterations/2026-12-pwa-6c-ux.md). PWA-6D.1 integrada. PWA-6D.2-A local (identidad mínima). Pendientes 6D.2-B (interfaces) y 6D.3 (Web Push y piloto cerrado, sujeto a verificación y autorización). Luego PWA-7, incluidos tamaño de lectura y descarga autorizada de PDF publicados. PWA-AUDIO (PWA-020) es obligatoria, diferida e independiente. Después corresponde la revisión consolidada de UX/UI del CRM, incluido UX-006, y N3.
 
 PWA-6B.3 F2/F3 integrada y desplegada. Aceptación Android parcial acreditada. La aceptación excepcional del riesgo de drenaje aplica solo a esta transición de piloto sin usuarios externos. Pendientes de cierre: reanudación personal física, iOS, actualización natural del icono, reversión productiva y compatibilidad con assets históricos. Checkbox de UUID, mejora estética no bloqueante. Las secciones históricas de 6B.2 y la secuencia A4 no reflejan el estado vigente de 6B.3. [Evidencia y pendientes](iterations/2026-12-pwa-6b3-f2.md)
 

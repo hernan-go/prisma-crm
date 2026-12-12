@@ -14,6 +14,7 @@ import {
   type PortalVerifiedEvidence,
 } from './portal-oidc-contracts.js';
 
+import { pilotConfig } from './notification-pilot.js';
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const uuid = z.string().uuid();
 const clock = 'CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000 AS UNSIGNED)';
@@ -22,6 +23,7 @@ const erase = 'subject=NULL,token_issued_at=NULL,token_expires_at=NULL,authentic
 const columns =
   '*,CAST(begin_seq AS CHAR) AS exact_begin_seq,CAST(emergency_epoch AS CHAR) AS exact_emergency_epoch';
 interface Row {
+  participant_pilot?: string | null;
   id: string;
   provider: string;
   application: string;
@@ -43,6 +45,8 @@ interface Row {
   issued_session_hash: string | null;
 }
 interface Policy {
+  pilot?: string;
+  floor?: string;
   enabled: number;
   pilot_sealed: number;
   admissions_open: number;
@@ -52,7 +56,7 @@ interface Policy {
 async function now(db: Connection) {
   return Number((await query<{ now: number }>(`SELECT ${clock} AS now`, [], db))[0].now);
 }
-async function policy(db: Connection, requireEnabled: boolean) {
+async function basePolicy(db: Connection, requireEnabled: boolean) {
   if (!(await lockInstitution(db))?.initialized) throw oidcFailure();
   if (!(await query("SELECT name FROM schema_migrations WHERE name='021.sql'", [], db)).length)
     throw oidcFailure();
@@ -85,6 +89,8 @@ function matches(row: Row, ref: Omit<PortalEvidenceReference, 'id'>) {
 }
 function globalBarrier(row: Row, p: Policy) {
   if (
+    (row.participant_pilot ?? undefined) !== p.pilot ||
+    (p.floor !== undefined && BigInt(row.exact_begin_seq) < BigInt(p.floor)) ||
     portalCounter.parse(row.exact_emergency_epoch) !== p.emergency_epoch ||
     BigInt(portalCounter.parse(row.exact_begin_seq)) > BigInt(p.security_seq)
   )
@@ -100,19 +106,54 @@ async function locked(db: Connection, ref: PortalEvidenceReference, p: Policy) {
   if (!row) throw new AppError(400, 'Intento portal no válido.');
   matches(row, ref);
   globalBarrier(row, p);
-  if (Number(row.expires_at) <= (await now(db))) throw new AppError(400, 'Intento portal no válido.');
+  if (Number(row.expires_at) <= (await now(db)))
+    throw new AppError(400, 'Intento portal no válido.');
   return row;
 }
 async function sanitized<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
-    if(error instanceof AppError) throw error;
+    if (error instanceof AppError) throw error;
     throw oidcFailure();
   }
 }
 
-export function mysqlPortalOidcStore() {
+export function mysqlPortalOidcStore(participant = false) {
+  async function policy(db: Connection, required: boolean) {
+    const policy = await basePolicy(db, required);
+    if (participant) {
+      const [barrier] = await query<{ floor: string }>(
+        "SELECT CAST(participant_min_seq AS CHAR) floor FROM portal_access_state p JOIN schema_migrations m ON m.name='033.sql' WHERE p.id=1 FOR UPDATE",
+        [],
+        db,
+      );
+      if (!barrier) throw oidcFailure();
+      return { ...policy, floor: barrier.floor, pilot: pilotConfig().pilot };
+    }
+    return policy;
+  }
+  // A pre-033 portal row has no pilot column. Never require the current UUID
+  // for revocation: the browser can still hold a rotated pilot's correlation.
+  function sameContext(row: Row) {
+    return (row.participant_pilot != null) === participant;
+  }
+  async function lockLogoutAttempt(db: Connection, id: string, browserHash: string) {
+    const [row] = await query<Row>(
+      `SELECT ${columns} FROM identity_portal_oidc_attempts WHERE id=? AND browser_hash=? AND application='portal' AND provider='google' FOR UPDATE`,
+      [id, browserHash],
+      db,
+    );
+    if (
+      row &&
+      row.browser_hash === browserHash &&
+      row.application === 'portal' &&
+      row.provider === 'google' &&
+      sameContext(row)
+    )
+      return row;
+    return undefined;
+  }
   const store: PortalOidcStore = {
     create: (a) =>
       sanitized(async () => {
@@ -149,6 +190,12 @@ export function mysqlPortalOidcStore() {
             ],
             db,
           );
+          if (p.pilot)
+            await execute(
+              'UPDATE identity_portal_oidc_attempts SET participant_pilot=? WHERE id=?',
+              [p.pilot, a.id],
+              db,
+            );
           return expires;
         });
       }),
@@ -232,13 +279,13 @@ export function mysqlPortalOidcStore() {
         uuid.parse(ref.id);
         reference(ref);
         await transaction(async (db) => {
-          await policy(db, false);
+          await basePolicy(db, false);
           const [row] = await query<Row>(
             `SELECT ${columns} FROM identity_portal_oidc_attempts WHERE id=? FOR UPDATE`,
             [ref.id],
             db,
           );
-          if (!row) throw oidcFailure();
+          if (!row || !sameContext(row)) throw oidcFailure();
           matches(row, ref);
           await invalidatePending(db, ref.id);
         });
@@ -246,6 +293,7 @@ export function mysqlPortalOidcStore() {
   };
   return {
     ...store,
+    lockLogoutAttempt,
     // Recover pending/verified immutable context using browser correlation, never CRM cookies
     // on the external callback. The core still validates state/configuration.
     contextForCallback: (id: string, browserHash: string) =>
@@ -304,19 +352,9 @@ export function mysqlPortalOidcStore() {
         uuid.parse(id);
         hash.parse(browserHash);
         return transaction(async (db) => {
-          await policy(db, false);
-          const [row] = await query<Row>(
-            `SELECT ${columns} FROM identity_portal_oidc_attempts WHERE id=? AND browser_hash=? AND application='portal' AND provider='google' FOR UPDATE`,
-            [id, browserHash],
-            db,
-          );
-          if (
-            !row ||
-            row.browser_hash !== browserHash ||
-            row.application !== 'portal' ||
-            row.provider !== 'google'
-          )
-            throw oidcFailure();
+          await basePolicy(db, false);
+          const row = await lockLogoutAttempt(db, id, browserHash);
+          if (!row) throw oidcFailure();
           if (row.status === 'consumed')
             return { issuedSessionHash: hash.parse(row.issued_session_hash) };
           await invalidatePending(db, id);

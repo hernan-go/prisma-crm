@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { participantAdmission, participantPrincipal } from './participant-principal.js';
+import { pilotConfig } from './notification-pilot.js';
 import { query, execute, type Connection } from './db.js';
 import { sessionDigest } from './identity.js';
 import { AppError } from './errors.js';
@@ -81,8 +83,15 @@ async function requireAvailable(tx: PortalTransaction) {
     throw new AppError(503, 'Portal no disponible.');
   if ((await tx.links()).length !== 2) throw new AppError(503, 'Portal no disponible.');
 }
-export function createPortalSessionService() {
-  const store = mysqlPortalOidcStore();
+export function createPortalSessionService(participant = false) {
+  const application = participant ? 'participant' : 'portal';
+  const available = async (tx: PortalTransaction) => {
+    if (!participant) return requireAvailable(tx);
+    pilotConfig();
+    const state = await tx.state();
+    if (!state.enabled || !state.pilot_sealed || state.admissions_open) throw deny();
+  };
+  const store = mysqlPortalOidcStore(participant);
   return {
     async logout(credentials: PortalLogoutCredentials) {
       if (credentials.portalTokens.length > 1) throw conflict();
@@ -101,11 +110,7 @@ export function createPortalSessionService() {
         const hashes = new Set<string>(presentedHash ? [presentedHash] : []);
         const c = credentials.correlation;
         if (c) {
-          const [attempt] = await query<{ status: string; issued_session_hash: string | null }>(
-            "SELECT status,issued_session_hash FROM identity_portal_oidc_attempts WHERE id=? AND browser_hash=? AND application='portal' AND provider='google' FOR UPDATE",
-            [c.id, c.browserHash],
-            db,
-          );
+          const attempt = await store.lockLogoutAttempt(db, c.id, c.browserHash);
           if (attempt?.status === 'consumed') {
             if (!attempt.issued_session_hash)
               throw new AppError(503, 'Asociación portal no disponible.');
@@ -124,15 +129,15 @@ export function createPortalSessionService() {
         // so issuance/guards cannot hold their session lock concurrently here.
         for (const hash of [...hashes].sort()) {
           const [s] = await query<LifecycleSession>(
-            "SELECT token_hash,user_id,expires_at,revoked_at FROM identity_sessions WHERE token_hash=? AND application='portal' FOR UPDATE",
-            [hash],
+            'SELECT token_hash,user_id,expires_at,revoked_at FROM identity_sessions WHERE token_hash=? AND application=? FOR UPDATE',
+            [hash, application],
             db,
           );
           if (!s) continue; // Unknown/previously purged credentials are idempotent no-ops.
           if (s.revoked_at !== null) continue;
           await execute(
-            `UPDATE identity_sessions SET revoked_at=GREATEST(created_at,${clock}) WHERE token_hash=? AND application='portal' AND revoked_at IS NULL`,
-            [s.token_hash],
+            `UPDATE identity_sessions SET revoked_at=GREATEST(created_at,${clock}) WHERE token_hash=? AND application=? AND revoked_at IS NULL`,
+            [s.token_hash, application],
             db,
           );
           await execute(
@@ -168,7 +173,7 @@ export function createPortalSessionService() {
             `SELECT a.id FROM identity_portal_oidc_attempts a LEFT JOIN identity_sessions s ON s.token_hash=a.issued_session_hash
           WHERE a.status IN ('consumed','invalidated') AND a.expires_at<${clock}-86400000
           AND (a.invalidated_at IS NULL OR a.invalidated_at<${clock}-86400000)
-          AND (a.issued_session_hash IS NULL OR (s.application='portal' AND s.expires_at<${clock}-86400000 AND (s.revoked_at IS NULL OR s.revoked_at<${clock}-86400000)))
+          AND (a.issued_session_hash IS NULL OR (s.application IN ('portal','participant') AND s.expires_at<${clock}-86400000 AND (s.revoked_at IS NULL OR s.revoked_at<${clock}-86400000)))
           ORDER BY a.expires_at,a.id LIMIT ${limit} FOR UPDATE`,
             [],
             db,
@@ -178,13 +183,13 @@ export function createPortalSessionService() {
             purgedAttempts++;
           }
           const sessions = await query<{ token_hash: string }>(
-            `SELECT s.token_hash FROM identity_sessions s WHERE s.application='portal' AND s.expires_at<${clock}-86400000 AND (s.revoked_at IS NULL OR s.revoked_at<${clock}-86400000) AND NOT EXISTS (SELECT 1 FROM identity_portal_oidc_attempts a WHERE a.issued_session_hash=s.token_hash) ORDER BY s.expires_at,s.token_hash LIMIT ${limit} FOR UPDATE`,
+            `SELECT s.token_hash FROM identity_sessions s WHERE s.application IN ('portal','participant') AND s.expires_at<${clock}-86400000 AND (s.revoked_at IS NULL OR s.revoked_at<${clock}-86400000) AND NOT EXISTS (SELECT 1 FROM identity_portal_oidc_attempts a WHERE a.issued_session_hash=s.token_hash) ORDER BY s.expires_at,s.token_hash LIMIT ${limit} FOR UPDATE`,
             [],
             db,
           );
           for (const s of sessions) {
             const result = await execute(
-              "DELETE FROM identity_sessions WHERE token_hash=? AND application='portal' AND NOT EXISTS (SELECT 1 FROM identity_portal_oidc_attempts WHERE issued_session_hash=?)",
+              "DELETE FROM identity_sessions WHERE token_hash=? AND application IN ('portal','participant') AND NOT EXISTS (SELECT 1 FROM identity_portal_oidc_attempts WHERE issued_session_hash=?)",
               [s.token_hash, s.token_hash],
               db,
             );
@@ -203,14 +208,16 @@ export function createPortalSessionService() {
     },
     available: () =>
       withPortalDatabase(async (_db, tx) => {
-        await requireAvailable(tx);
+        await available(tx);
       }),
     async expectedCrm(credentials: PortalBrowserCredentials) {
       if (credentials.portalTokens.length) throw conflict();
       const userIds = await crmScope(credentials);
       return withPortalDatabase(
         async (db, tx) => {
-          await requireAvailable(tx);
+          await available(tx);
+          if (participant && (credentials.crmTokens.length || credentials.legacyPresent))
+            throw conflict();
           return currentCrm(db, credentials);
         },
         { userIds },
@@ -221,28 +228,36 @@ export function createPortalSessionService() {
       const userIds = await crmScope(credentials);
       return withPortalDatabase(
         async (db, tx) => {
-          await requireAvailable(tx);
+          await available(tx);
           const crm = await currentCrm(db, credentials);
           // all pilot identity resources were locked before any sessions/attempts
           const proof = await store.readEvidenceForFinish(db, ref);
           const links = await tx.links();
-          if (!links.length) throw new AppError(403, 'Acceso portal no habilitado.');
+          const allowed = participant
+            ? pilotConfig().recipients.flatMap((r) => (r.user ? [r.user] : []))
+            : links.map((l) => l.user_id);
+          if (!allowed.length) throw deny();
           const [account] = await query<{ user_id: string }>(
-            `SELECT user_id FROM identity_external_accounts WHERE provider='google' AND subject=? AND user_id IN (${links.map(() => '?').join(',')}) FOR UPDATE`,
-            [proof.subject, ...links.map((l) => l.user_id)],
+            `SELECT user_id FROM identity_external_accounts WHERE provider='google' AND subject=? AND user_id IN (${allowed.map(() => '?').join(',')}) FOR UPDATE`,
+            [proof.subject, ...allowed],
             db,
           );
-          if (!account || !links.some((l) => l.user_id === account.user_id))
-            throw new AppError(403, 'Acceso portal no habilitado.');
+          if (!account) throw new AppError(403, 'Acceso portal no habilitado.');
+          if (participant) {
+            if (crm || proof.expectedCrmUserId || credentials.legacyPresent) throw conflict();
+            await participantAdmission(db, account.user_id);
+          }
           if (
             (proof.expectedCrmUserId !== null && proof.expectedCrmUserId !== account.user_id) ||
             (crm !== null && crm !== account.user_id)
           )
             throw conflict();
-          const instructorId = await eligible(tx, account.user_id, {
-            begin_seq: proof.beginSeq,
-            emergency_epoch: proof.emergencyEpoch,
-          });
+          const instructorId = participant
+            ? null
+            : await eligible(tx, account.user_id, {
+                begin_seq: proof.beginSeq,
+                emergency_epoch: proof.emergencyEpoch,
+              });
           const token = randomBytes(32).toString('hex'),
             hash = sessionDigest(token)!;
           const created = Number(
@@ -250,8 +265,8 @@ export function createPortalSessionService() {
             ),
             expiresAt = created + ttl;
           await execute(
-            "INSERT INTO identity_sessions(token_hash,user_id,application,created_at,expires_at) VALUES (?, ?,'portal',?,?)",
-            [hash, account.user_id, created, expiresAt],
+            'INSERT INTO identity_sessions(token_hash,user_id,application,created_at,expires_at) VALUES (?, ?,?,?,?)',
+            [hash, account.user_id, application, created, expiresAt],
             db,
           );
           const changed = await execute(
@@ -277,8 +292,17 @@ export function createPortalSessionService() {
       const userIds = await crmScope(credentials);
       return withPortalDatabase(
         async (db, tx) => {
-          await requireAvailable(tx);
+          await available(tx);
           const crm = await currentCrm(db, credentials);
+          if (participant) {
+            if (crm || credentials.legacyPresent) throw conflict();
+            const principal = await participantPrincipal(db, token);
+            return {
+              userId: principal.user,
+              instructorId: null,
+              expiresAt: Number(principal.expires),
+            };
+          }
           const [session] = await query<{ user_id: string; expires_at: number }>(
             `SELECT user_id,expires_at FROM identity_sessions WHERE token_hash=? AND application='portal' AND revoked_at IS NULL AND expires_at>${clock} FOR UPDATE`,
             [hash],

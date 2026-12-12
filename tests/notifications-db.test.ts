@@ -1,12 +1,20 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
+import * as runtime from '../server/portal-http-runtime';
 import { createApp } from '../server/app';
 import { execute, pool, query } from '../server/db';
 import { migrate } from '../server/migrate';
 import { disposableDatabase } from '../server/disposable-database';
 import { atomic, issue, facilitatorContext } from '../server/facilitator-store';
+import { createPortalGoogleOidc } from '../server/google-oidc';
+import { options, simulatedGoogle } from './oidc-helper';
+import { mutateEducation } from '../server/education-access';
+import { createIdentitySession, authenticateIdentitySession } from '../server/identity';
 import { sessionDigest } from '../server/identity';
+import { createPortalSessionService } from '../server/portal-sessions';
+import { mysqlPortalOidcStore } from '../server/portal-oidc-store';
+import { transaction } from '../server/db';
 import { commercialDate } from '../shared/education';
 import { enrollmentSave } from '../server/services';
 import {
@@ -21,7 +29,38 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('closed notification pilot'
     user = randomUUID(),
     pilot = randomUUID(),
     delegation = randomUUID();
-  const token = randomBytes(32).toString('hex');
+  let token = randomBytes(32).toString('hex');
+  const participant = createPortalSessionService(true);
+  const credentials = { crmTokens: [], portalTokens: [], legacyPresent: false };
+  const store = mysqlPortalOidcStore(true);
+  async function begin(source = store) {
+    const hash = () => randomBytes(32).toString('hex');
+    const attempt = {
+      id: randomUUID(),
+      configurationHash: hash(),
+      stateHash: hash(),
+      browserHash: hash(),
+      nonce: randomBytes(32).toString('base64url'),
+      keyId: 'synthetic',
+      encrypted: 'a'.repeat(95),
+      context: { purpose: 'portal-login' as const, expectedCrmUserId: null },
+    };
+    await source.create(attempt);
+    return attempt;
+  }
+  async function finish(attempt: Awaited<ReturnType<typeof begin>>, subject = 'participant-test') {
+    await store.claim(attempt.stateHash, attempt);
+    await store.verify(attempt, {
+      subject,
+      issuedAt: Date.now(),
+      expiresAt: Date.now() + 60000,
+      authenticationTime: null,
+    });
+    return participant.finish(attempt, credentials);
+  }
+  const login = async () => (await finish(await begin())).token;
+  const authenticate = (value: string) =>
+    participant.authenticate(value, { ...credentials, portalTokens: [value] });
   let personal: string, owner: string;
   const config = {
     pilot,
@@ -58,6 +97,13 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('closed notification pilot'
     await execute('DROP TABLE notification_pilot_groups');
     await migrate('032.sql');
     await migrate('032.sql');
+    await execute(
+      'ALTER TABLE portal_access_state ADD COLUMN participant_min_seq BIGINT UNSIGNED DEFAULT 0',
+    );
+    await expect(migrate('033.sql')).rejects.toThrow('parcial');
+    await execute('ALTER TABLE portal_access_state DROP COLUMN participant_min_seq');
+    await migrate('033.sql');
+    await migrate('033.sql');
     for (const [id, role] of [
       [actor, 'admin'],
       [effective, 'facilitator'],
@@ -168,21 +214,27 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('closed notification pilot'
     expect(await query('SELECT message_id FROM notification_pilot_recipients')).toHaveLength(1);
     await expect(read(operation)).rejects.toMatchObject({ status: 403 });
     await execute(
-      "INSERT INTO identity_sessions(token_hash,user_id,application,created_at,expires_at) VALUES (?,?,'portal',?,?)",
-      [sessionDigest(token), user, Date.now(), Date.now() + 600000],
+      "INSERT INTO identity_external_accounts(provider,subject,user_id) VALUES ('google','participant-test',?)",
+      [user],
     );
     await execute('INSERT INTO education_person_links VALUES (?,1,1)', [user]);
-    await expect(read(operation)).rejects.toMatchObject({ status: 403 });
+    await expect(login()).rejects.toThrow();
     allow();
+    token = await login();
+    expect(await authenticate(token)).toMatchObject({ userId: user, instructorId: null });
     expect(await participantNotifications(token, { kind: 'list' })).toEqual([
       expect.objectContaining({ opened: null }),
     ]);
     const [a, b] = await Promise.all([read(operation), read(operation)]);
     expect(a).toEqual(b);
     expect(await history()).toMatchObject([{ count: 1, opened: 1 }]);
+    const pending = await begin();
     await execute('UPDATE education_person_links SET enabled=0');
-    await expect(read(operation)).rejects.toMatchObject({ status: 403 });
     await execute('UPDATE education_person_links SET enabled=1');
+    await expect(read(operation)).rejects.toMatchObject({ status: 403 });
+    await expect(authenticate(token)).rejects.toThrow();
+    await expect(finish(pending)).rejects.toThrow();
+    token = await login();
     await enrollment([1, 2]);
     await enrollment([2]);
     await expect(read(operation)).resolves.toMatchObject({ operation });
@@ -423,5 +475,272 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('closed notification pilot'
     }
     await expect(read(oldest.confirmation.operation)).rejects.toMatchObject({ status: 403 });
     await expect(send(oldest)).resolves.toMatchObject({ status: 'removed' });
+    await maintainNotifications('recover');
+    allow();
+  });
+  it('serializes finish against revocation, rolls back changes and scopes session invalidation', async () => {
+    const session = await login();
+    await expect(
+      transaction(async (db) => {
+        await execute('DELETE FROM education_person_links WHERE user_id=?', [user], db);
+        throw Error('rollback');
+      }),
+    ).rejects.toThrow('rollback');
+    await expect(authenticate(session)).resolves.toMatchObject({ userId: user });
+    const attempt = await begin();
+    const [result] = await Promise.allSettled([
+      finish(attempt),
+      execute('DELETE FROM education_person_links WHERE user_id=?', [user]),
+    ]);
+    await execute('INSERT INTO education_person_links VALUES (?,1,1)', [user]);
+    if (result.status === 'fulfilled')
+      await expect(authenticate(result.value.token)).rejects.toThrow();
+    await expect(authenticate(session)).rejects.toThrow();
+    const fresh = await login();
+    await expect(
+      createPortalSessionService().authenticate(fresh, { ...credentials, portalTokens: [fresh] }),
+    ).rejects.toThrow();
+    await execute("INSERT INTO identity_user_roles VALUES (?,'facilitator')", [user]);
+    await expect(login()).rejects.toThrow();
+    await expect(authenticate(fresh)).rejects.toThrow();
+    await execute("DELETE FROM identity_user_roles WHERE user_id=? AND role='facilitator'", [user]);
+    await participant.logout({ portalTokens: [fresh] });
+    await expect(authenticate(fresh)).rejects.toThrow();
+    token = await login();
+    await execute('UPDATE identity_sessions SET created_at=1,expires_at=2 WHERE token_hash=?', [
+      sessionDigest(token),
+    ]);
+    await expect(authenticate(token)).rejects.toThrow();
+    await expect(participantNotifications(token, { kind: 'list' })).rejects.toThrow();
+  });
+  it('binds signed Google evidence to its pilot and invalidates it before admission', async () => {
+    const redirectUri = 'https://app.example.test/api/portal/auth/google/callback';
+    const google = simulatedGoogle(redirectUri);
+    const core = createPortalGoogleOidc({ ...options, redirectUri }, store, google.transport);
+    const context = { purpose: 'portal-login' as const, expectedCrmUserId: null };
+    const attempt = await core.begin(context);
+    await core.complete(
+      google.use(attempt.authorizationUrl, { claims: { sub: 'participant-test' } }),
+      attempt.browserToken,
+      context,
+    );
+    const ref = core.evidenceReference(attempt.attemptId, attempt.browserToken, context);
+    vi.stubEnv('NOTIFICATION_PILOT', JSON.stringify({ ...config, pilot: randomUUID() }));
+    await expect(participant.finish(ref, credentials)).rejects.toThrow();
+    allow();
+    const issued = await participant.finish(ref, credentials);
+    await expect(participant.finish(ref, credentials)).rejects.toThrow();
+    await expect(authenticate(issued.token)).resolves.toMatchObject({ userId: user });
+    await expect(authenticateIdentitySession(issued.token, 'crm')).resolves.toBeUndefined();
+    await expect(finish(await begin(), 'unknown-subject')).rejects.toThrow();
+    const late = await begin();
+    await execute('UPDATE education_person_links SET person_id=2 WHERE user_id=?', [user]);
+    await execute('UPDATE education_person_links SET person_id=1 WHERE user_id=?', [user]);
+    await expect(store.claim(late.stateHash, late)).rejects.toThrow();
+    await expect(authenticate(issued.token)).rejects.toThrow();
+  });
+  it('revokes through administration without affecting the CRM session', async () => {
+    await execute(
+      "INSERT INTO identity_external_accounts(provider,subject,user_id) VALUES ('google','admin-qa',?)",
+      [actor],
+    );
+    const admin = await createIdentitySession(actor, 'crm', 3600000);
+    const old = await login();
+    for (const enabled of [false, true]) {
+      const [state] = await query<{ revision: number }>(
+        'SELECT revision FROM education_state WHERE id=1',
+      );
+      await mutateEducation(admin.token, {
+        operationId: randomUUID(),
+        kind: 'link',
+        reason: 'Synthetic test',
+        expectedRevision: state.revision,
+        personId: 1,
+        userId: user,
+        enabled,
+        associationConfirmed: true,
+      });
+    }
+    await expect(authenticate(old)).rejects.toThrow();
+    await expect(authenticate(await login())).resolves.toMatchObject({ userId: user });
+    await expect(authenticateIdentitySession(admin.token, 'crm')).resolves.toBeDefined();
+  });
+  it('uses the split-host Google callback, participant cookie, session and inbox through HTTP', async () => {
+    const origin = 'https://app.example.test',
+      redirectUri = origin + '/api/portal/auth/google/callback';
+    vi.stubEnv('PARTICIPANT_GOOGLE_REDIRECT_URI', redirectUri);
+    const google = simulatedGoogle(redirectUri);
+    const fake = vi.spyOn(runtime, 'portalEnvironment').mockReturnValue({
+      google: { ...options, redirectUri },
+      csrfKey: randomBytes(32).toString('hex'),
+      store,
+      sessions: runtime.portalPresentationSessions(participant),
+      transport: google.transport,
+    });
+    const app = request(createApp({}, {}, {}, false, false));
+    fake.mockRestore();
+    const cookie = (r: request.Response) =>
+      (r.headers['set-cookie'] as unknown as string[]).map((c) => c.split(';')[0]);
+    const api = '/api/portal/auth';
+    const headers = { Host: 'app.example.test', Origin: origin };
+    const session = await app
+      .get(api + '/session')
+      .set(headers)
+      .expect(200);
+    const start = await app
+      .post(api + '/google/start')
+      .set(headers)
+      .set('Cookie', cookie(session))
+      .set('X-Portal-CSRF', session.body.csrf)
+      .expect(200);
+    const callback = new URL(
+      google.use(start.body.authorizationUrl, { claims: { sub: 'participant-test' } }),
+    );
+    const cookies = [...cookie(session), ...cookie(start)];
+    await app
+      .get(callback.pathname + callback.search)
+      .set(headers)
+      .set('Cookie', cookies)
+      .expect(303);
+    const page = await app.get('/app/auth/return').set(headers).set('Cookie', cookies).expect(200);
+    const csrf = page.text.match(/name="csrf" value="([^"]+)"/)?.[1];
+    if (!csrf) throw Error('Missing CSRF');
+    const done = await app
+      .post(api + '/google/finish')
+      .set(headers)
+      .set('Cookie', cookies)
+      .set('X-Portal-CSRF', csrf)
+      .expect(200);
+    const auth = cookie(done);
+    expect(auth[0].startsWith('__Host-prisma_portal=')).toBe(true);
+    const status = await app
+      .get(api + '/session')
+      .set(headers)
+      .set('Cookie', auth)
+      .expect(200);
+    expect(status.body.identity.context).toBe('participant');
+    const message = await prepare();
+    await send(message);
+    const inbox = () =>
+      app
+        .post('/api/facilitators/inbox')
+        .set(headers)
+        .set('Cookie', auth)
+        .set('X-Oberon-Request', '1')
+        .set('X-Oberon-Tab', randomUUID());
+    const { operation } = message.confirmation;
+    expect((await inbox().send({ kind: 'list' }).expect(200)).body).toMatchObject([{ operation }]);
+    await inbox().send({ kind: 'open', operation }).expect(200);
+  });
+  it.each(['', 'purge-only'])(
+    'allows only protected participant logout when pilot is %j',
+    async (disabled) => {
+      const live = await login();
+      const pending = await begin();
+      const headers = { Host: 'app.example.test', Origin: 'https://app.example.test' };
+      const api = '/api/portal/auth';
+      const cookie = '__Host-prisma_portal=' + live;
+      vi.stubEnv('PORTAL_CSRF_KEY', randomBytes(32).toString('hex'));
+      vi.stubEnv(
+        'PARTICIPANT_GOOGLE_REDIRECT_URI',
+        disabled ? headers.Origin + api + '/google/callback' : '',
+      );
+      vi.stubEnv('NOTIFICATION_PILOT', disabled);
+      try {
+        const app = request(createApp({}, {}, {}, false, false));
+        await app.get('/app/auth/recovery').set(headers).expect(200);
+        await app
+          .post(api + '/google/start')
+          .set(headers)
+          .expect(404);
+        await app
+          .post(api + '/google/finish')
+          .set(headers)
+          .expect(404);
+        await app
+          .get(api + '/session')
+          .set(headers)
+          .set('Cookie', cookie)
+          .expect(404);
+        await expect(begin()).rejects.toThrow();
+        await expect(finish(pending)).rejects.toThrow();
+        expect(() => participantNotifications(live, { kind: 'list' })).toThrow();
+        const challenge = await app
+          .get(api + '/logout-csrf')
+          .set(headers)
+          .set('Cookie', cookie)
+          .expect(200);
+        const csrfCookie = challenge.headers['set-cookie'][0];
+        expect(csrfCookie).toContain('Secure');
+        expect(csrfCookie).toContain('HttpOnly');
+        const logout = () =>
+          app
+            .post(api + '/logout')
+            .set(headers)
+            .set('Cookie', [cookie, csrfCookie.split(';')[0]]);
+        await logout().expect(403);
+        await logout()
+          .set('Origin', 'https://example.test')
+          .set('X-Portal-CSRF', challenge.body.csrf)
+          .expect(403);
+        const closed = await logout().set('X-Portal-CSRF', challenge.body.csrf).expect(200);
+        expect(closed.body.authenticated).toBe(false);
+        expect(closed.headers['set-cookie'][0]).toContain('__Host-prisma_portal=;');
+      } finally {
+        allow();
+      }
+      await expect(authenticate(live)).rejects.toThrow();
+      await expect(participantNotifications(live, { kind: 'list' })).rejects.toThrow();
+      await expect(authenticate(await login())).resolves.toMatchObject({ userId: user });
+    },
+  );
+
+  it.each([true, false])(
+    'ignores foreign correlations during logout (participant %s)',
+    async (isParticipant) => {
+      const foreign = mysqlPortalOidcStore(!isParticipant);
+      const correlation = await begin(foreign);
+      await createPortalSessionService(isParticipant).logout({ portalTokens: [], correlation });
+      await foreign.claim(correlation.stateHash, correlation);
+      const other = mysqlPortalOidcStore(isParticipant);
+      await expect(other.cancel(correlation.id, correlation.browserHash)).rejects.toThrow();
+      await expect(other.invalidate(correlation)).rejects.toThrow();
+      await foreign.verify(correlation, {
+        subject: 'participant-test',
+        issuedAt: Date.now(),
+        expiresAt: Date.now() + 60000,
+        authenticationTime: null,
+      });
+    },
+  );
+
+  it('recovers participant correlations after rotation and cancellation while disabled', async () => {
+    const consumed = await begin();
+    const issued = await finish(consumed);
+    const pending = await begin();
+    vi.stubEnv('NOTIFICATION_PILOT', JSON.stringify({ ...config, pilot: randomUUID() }));
+    try {
+      await participant.logout({ portalTokens: [], correlation: consumed });
+      vi.stubEnv('NOTIFICATION_PILOT', '');
+      await expect(store.cancel(pending.id, pending.browserHash)).resolves.toEqual({
+        issuedSessionHash: null,
+      });
+    } finally {
+      allow();
+    }
+    await expect(authenticate(issued.token)).rejects.toThrow();
+    await expect(finish(pending)).rejects.toThrow();
+  });
+  it('fails closed when 033 objects exist without migration registration', async () => {
+    const live = await login();
+    await execute("DELETE FROM schema_migrations WHERE name='033.sql'");
+    try {
+      await expect(migrate('033.sql')).rejects.toThrow('parcial');
+      await expect(begin()).rejects.toThrow();
+      await expect(authenticate(live)).rejects.toThrow();
+      await expect(participantNotifications(live, { kind: 'list' })).rejects.toThrow();
+    } finally {
+      await execute("INSERT INTO schema_migrations(name) VALUES ('033.sql')");
+    }
   });
 });

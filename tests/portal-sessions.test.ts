@@ -113,7 +113,7 @@ it('issues random opaque token with hash only, fixed eight hours and atomic asso
   const result = await createPortalSessionService().finish(ref, empty);
   expect(result.token).toMatch(/^[a-f0-9]{64}$/);
   expect(result.expiresAt).toBe(28801000);
-  expect(m.rows[0]).toEqual([sessionDigest(result.token), 'a', 1000, 28801000]);
+  expect(m.rows[0]).toEqual([sessionDigest(result.token), 'a', 'portal', 1000, 28801000]);
   expect(m.consumed).toBe(true);
   await expect(createPortalSessionService().finish(ref, empty)).rejects.toThrow();
 });

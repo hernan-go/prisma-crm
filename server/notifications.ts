@@ -5,46 +5,11 @@ import { execute, query, transaction, type Connection } from './db.js';
 import { AppError } from './errors.js';
 import { withActivity } from './facilitator-access.js';
 import { atomic, audit, denied, time } from './facilitator-store.js';
-import { sessionDigest } from './identity.js';
+import { id, groups, type Pilot, pilotConfig } from './notification-pilot.js';
+import { participantPrincipal } from './participant-principal.js';
 
 const day = 86400000;
 const event = 'notification.pilot.issued';
-const id = z.number().int().positive().max(4294967295);
-const groups = z
-  .array(id)
-  .nonempty()
-  .refine((ids) => new Set(ids).size === ids.length)
-  .transform((ids) => ids.sort((a, b) => a - b));
-const pilotSchema = z.strictObject({
-  pilot: z.uuid(),
-  actors: z.array(z.uuid()).nonempty(),
-  effective: z.uuid(),
-  activities: z.array(z.strictObject({ activity: id, groups })).nonempty(),
-  recipients: z.array(z.strictObject({ person: id, user: z.uuid().nullable() })).nonempty(),
-});
-type Pilot = z.infer<typeof pilotSchema>;
-function pilotConfig() {
-  const config = process.env.NOTIFICATION_PILOT;
-  if (!config) throw denied();
-  let value: unknown;
-  try {
-    value = JSON.parse(config);
-  } catch {
-    throw new AppError(503, 'Piloto no disponible.');
-  }
-  const result = pilotSchema.safeParse(value);
-  if (!result.success) throw denied();
-  const p = result.data;
-  const identities = p.recipients.flatMap((r) => (r.user === null ? [] : [r.user]));
-  if (
-    new Set(p.activities.map((a) => a.activity)).size !== p.activities.length ||
-    new Set(p.recipients.map((r) => r.person)).size !== p.recipients.length ||
-    new Set(identities).size !== identities.length
-  )
-    throw denied();
-  return p;
-}
-
 const segmenter = new Intl.Segmenter('es', { granularity: 'grapheme' });
 // Bound the UTF-8 bytes before segmenting. Each utf8mb4 TEXT column holds 65,535 bytes.
 const maxTextBytes = 8192;
@@ -323,27 +288,10 @@ const inbox = z.discriminatedUnion('kind', [
 ]);
 export function participantNotifications(token: string, raw: unknown) {
   const p = pilotConfig();
-  const hash = sessionDigest(token);
-  if (!hash) throw denied();
   const input = inbox.parse(raw);
   return atomic(async (db) => {
     await signingKey(db);
-    const [principal] = await query<{ user: string; person: number; expires: number }>(
-      `SELECT s.user_id user,l.person_id person,s.expires_at expires FROM identity_sessions s
-   JOIN identity_users u ON u.id=s.user_id AND u.status='enabled'
-   JOIN identity_user_roles r ON r.user_id=u.id AND r.role='participant'
-   JOIN education_person_links l ON l.user_id=u.id AND l.enabled=1
-   JOIN people pe ON pe.id=l.person_id AND pe.activo=1
-   WHERE s.token_hash=? AND s.application='portal' AND s.revoked_at IS NULL
-   AND NOT EXISTS(SELECT 1 FROM identity_user_roles other WHERE other.user_id=u.id AND other.role<>'participant') FOR UPDATE`,
-      [hash],
-      db,
-    );
-    if (
-      !principal ||
-      !p.recipients.some((r) => r.person === principal.person && r.user === principal.user)
-    )
-      throw denied();
+    const principal = await participantPrincipal(db, token);
     const now = await time(db);
     const rows = await query<Message & { id: number; opened: number | null; groupId: number }>(
       `SELECT m.id,m.operation_id operation,m.title,m.message,m.issued_at issued,m.activity_id activity,a.name,r.opened_at opened,g.schedule_id groupId

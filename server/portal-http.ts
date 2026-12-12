@@ -32,11 +32,16 @@ export interface PortalHttpSessions {
   finish(
     reference: PortalEvidenceReference,
     credentials: PortalBrowserCredentials,
-  ): Promise<{ token: string; expiresAt: number; userId: string; instructorId: number }>;
+  ): Promise<{ token: string; expiresAt: number; userId: string; instructorId: number | null }>;
   authenticate(
     token: string,
     credentials: PortalBrowserCredentials,
-  ): Promise<{ userId: string; instructorId: number; expiresAt: number; displayName?: string }>;
+  ): Promise<{
+    userId: string;
+    instructorId: number | null;
+    expiresAt: number;
+    displayName?: string;
+  }>;
 }
 export interface PortalHttpOptions {
   google: GoogleOidcOptions;
@@ -123,10 +128,11 @@ export function createPortalHttp(
     res.sendFile(resolve('dist/client/portal.html'));
   },
   alternateHome?: RequestHandler,
+  participantOrigin?: string,
 ) {
   const router = Router();
   const app = Router();
-  const secure = process.env.NODE_ENV === 'production';
+  const secure = Boolean(participantOrigin) || process.env.NODE_ENV === 'production';
   const correlation = portalCorrelationCookie(secure);
   const csrfName = secure ? '__Host-prisma_portal_csrf' : 'prisma_portal_csrf';
   const csrfOptions = {
@@ -156,7 +162,9 @@ export function createPortalHttp(
       url.username ||
       url.password ||
       (!secure && candidate.origin !== 'http://localhost:5173' && url.protocol !== 'https:') ||
-      (secure && (url.protocol !== 'https:' || candidate.origin !== process.env.APP_URL))
+      (secure &&
+        (url.protocol !== 'https:' ||
+          candidate.origin !== (participantOrigin ?? process.env.APP_URL)))
     )
       throw Error();
     recoveryConfig = candidate;
@@ -337,7 +345,10 @@ export function createPortalHttp(
           return res.json({
             authenticated: true,
             expiresAt: session.expiresAt,
-            identity: { displayName: session.displayName, context: 'facilitator' },
+            identity: {
+              displayName: session.displayName,
+              context: session.instructorId === null ? 'participant' : 'facilitator',
+            },
           });
         }
         if (route.path === '/auth/google/start') {
