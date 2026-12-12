@@ -1,3 +1,4 @@
+import { ParticipantInbox } from './ParticipantInbox';
 import type { PortalState } from './contracts';
 const notices = {
   expired: [
@@ -36,6 +37,7 @@ export function PortalView({
   onLogout,
   onRetry,
   notice,
+  participant = false,
 }: {
   state: PortalState;
   busy: boolean;
@@ -43,6 +45,7 @@ export function PortalView({
   onLogout(): void;
   onRetry(): void;
   notice?: string;
+  participant?: boolean;
 }) {
   const authenticated = state.kind === 'authenticated';
   const anonymous = state.kind === 'anonymous';
@@ -52,9 +55,13 @@ export function PortalView({
       ? notices[state.kind as keyof typeof notices]
       : undefined;
   return (
-    <div className="portal-shell">
+    <div className={participant ? 'portal-shell portal-participant' : 'portal-shell'}>
       <header className="portal-header">
-        <a href="/app/" aria-label="PRISMA, inicio" className="portal-brand">
+        <a
+          href={participant ? '/app/participantes' : '/app/'}
+          aria-label="PRISMA, inicio"
+          className="portal-brand"
+        >
           PRISMA<span>Espacio de encuentro y aprendizaje</span>
         </a>
       </header>
@@ -70,6 +77,8 @@ export function PortalView({
           </h1>
           {loading ? (
             <p role="status">Comprobando tu sesión…</p>
+          ) : authenticated && participant ? (
+            <ParticipantInbox onAccessLost={onRetry} />
           ) : authenticated ? (
             <>
               <p>Tu sesión está iniciada.</p>

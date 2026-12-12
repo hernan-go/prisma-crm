@@ -40,6 +40,7 @@ const command = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('preview'), ...draft }),
   z.strictObject({ kind: z.literal('issue'), ...draft, confirmation }),
   z.strictObject({ kind: z.literal('history'), activity: id }),
+  z.strictObject({ kind: z.literal('scope'), activity: id }),
 ]);
 interface Member {
   person: number;
@@ -53,6 +54,9 @@ interface Group {
   year: number;
   month: number;
   name: string;
+  day: number;
+  start: string;
+  end: string;
 }
 function permitted(p: Pilot, activity: number) {
   const allowed = p.activities.find((a) => a.activity === activity);
@@ -71,7 +75,7 @@ async function authorizedGroups(
   const allowed = permitted(p, activity);
   if (selected.some((g) => !allowed.includes(g))) throw denied();
   const rows = await query<Group>(
-    `SELECT s.id,p.year,p.month,a.name
+    `SELECT s.id,p.year,p.month,a.name,s.day,s.start,s.end
  FROM facilitator_profiles f JOIN schedule_instructors i ON i.instructor_id=f.instructor_id
  JOIN activity_schedules s ON s.id=i.schedule_id AND s.active=1
  JOIN period_activities o ON o.id=s.offering_id AND o.active=1
@@ -81,7 +85,6 @@ async function authorizedGroups(
     [p.effective, activity, ...selected],
     db,
   );
-  if (rows.length !== selected.length && now !== undefined) throw denied();
   if (now === undefined) return rows;
   return rows.filter((r) => r.year + '-' + String(r.month).padStart(2, '0') === currentMonth(now));
 }
@@ -133,6 +136,15 @@ export function facilitatorNotifications(
       const key = await signingKey(db);
       const now = await time(db);
       permitted(p, activity);
+      if (input.kind === 'scope') {
+        const rows = await authorizedGroups(db, p, activity, permitted(p, activity), now);
+        if ((await time(db)) >= scope.expiresAt) throw denied();
+        return {
+          activity,
+          activityName: rows.length ? label(rows[0].name) : '',
+          groups: rows.map(({ id, day, start, end }) => ({ id, day, start, end })),
+        };
+      }
       if (input.kind === 'history') {
         const messages = await history(db, p, activity, now);
         const at = await time(db);
@@ -262,14 +274,15 @@ async function history(db: Connection, p: Pilot, activity: number, now: number) 
       )
     ).map((g) => g.schedule_id);
     if (!groupIds.length) throw denied();
+    if (groupIds.some((id) => !permitted(p, activity).includes(id))) continue;
     const checked = await authorizedGroups(db, p, activity, groupIds);
     if (checked.length !== groupIds.length) continue;
-    const recipients = await query<{ person: number; opened: number | null }>(
-      'SELECT person_id person,opened_at opened FROM notification_pilot_recipients WHERE message_id=? FOR UPDATE',
+    const recipients = await query<{ person: number; name: string; opened: number | null }>(
+      "SELECT r.person_id person, CONCAT_WS(' ',p.nombre,p.apellido) name, r.opened_at opened FROM notification_pilot_recipients r JOIN people p ON p.id=r.person_id WHERE r.message_id=? ORDER BY r.person_id FOR UPDATE",
       [id],
       db,
     );
-    if (recipients.some((r) => !p.recipients.some((a) => a.person === r.person))) throw denied();
+    if (recipients.some((r) => !p.recipients.some((a) => a.person === r.person))) continue;
     messages.push({
       ...row,
       activityName: label(checked[0].name),

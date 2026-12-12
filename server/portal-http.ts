@@ -448,7 +448,7 @@ export function createPortalHttp(
       )
       .set('Referrer-Policy', 'no-referrer')
       .type('html')
-      .send(portalRecoveryPage(nonce));
+      .send(portalRecoveryPage(nonce, Boolean(participantOrigin)));
   });
   app.all('/auth/return', async (req, res, next) => {
     if (req.method !== 'GET')
@@ -466,7 +466,7 @@ export function createPortalHttp(
           `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
         )
         .set('Referrer-Policy', 'no-referrer');
-      return res.type('html').send(portalReturnPage(csrf, nonce));
+      return res.type('html').send(portalReturnPage(csrf, nonce, Boolean(participantOrigin)));
     } catch (error) {
       return safeError(error, res);
     }

@@ -31,7 +31,7 @@ function csrfValue(data: Record<string, unknown>) {
   return data.csrf;
 }
 export const portalClient = {
-  async session(): Promise<PortalSession> {
+  async session(context: 'facilitator' | 'participant' = 'facilitator'): Promise<PortalSession> {
     const data = await request('session');
     if (data.authenticated === false) return { authenticated: false, csrf: csrfValue(data) };
     const identity = data.identity as Record<string, unknown> | undefined;
@@ -40,14 +40,14 @@ export const portalClient = {
       !identity ||
       typeof identity.displayName !== 'string' ||
       !identity.displayName.trim() ||
-      identity.context !== 'facilitator' ||
+      identity.context !== context ||
       typeof data.expiresAt !== 'number' ||
       !Number.isFinite(data.expiresAt)
     )
       throw new PortalError(0);
     return {
       authenticated: true,
-      identity: { displayName: identity.displayName, context: 'facilitator' },
+      identity: { displayName: identity.displayName, context },
       expiresAt: data.expiresAt,
     };
   },

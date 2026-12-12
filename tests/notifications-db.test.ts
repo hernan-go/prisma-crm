@@ -8,6 +8,7 @@ import { migrate } from '../server/migrate';
 import { disposableDatabase } from '../server/disposable-database';
 import { atomic, issue, facilitatorContext } from '../server/facilitator-store';
 import { createPortalGoogleOidc } from '../server/google-oidc';
+import { runParticipantBrowser } from './browser/notification-oidc';
 import { options, simulatedGoogle } from './oidc-helper';
 import { mutateEducation } from '../server/education-access';
 import { createIdentitySession, authenticateIdentitySession } from '../server/identity';
@@ -167,6 +168,25 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('closed notification pilot'
     await pool.end();
   });
 
+  it('lists only scheduled current groups within assigned pilot scope', async () => {
+    await expect(send({ kind: 'scope', activity: 1 })).resolves.toMatchObject({
+      activity: 1,
+      groups: [{ id: 1 }, { id: 2 }],
+    });
+    await expect(send({ kind: 'scope', activity: 999 })).rejects.toMatchObject({ status: 403 });
+    vi.stubEnv(
+      'NOTIFICATION_PILOT',
+      JSON.stringify({ ...config, activities: [{ activity: 1, groups: [2, 3] }] }),
+    );
+    try {
+      const restricted = await send({ kind: 'scope', activity: 1 });
+      expect(restricted).toMatchObject({ groups: [{ id: 2 }] });
+      expect(JSON.stringify(restricted)).not.toContain(user);
+      await expect(send({ ...draft, kind: 'preview' })).rejects.toMatchObject({ status: 403 });
+    } finally {
+      allow();
+    }
+  });
   it('rejects untrusted scope, malformed drafts, revoked assignments and foreign members', async () => {
     const cmd = { ...draft, kind: 'preview' };
     vi.stubEnv('NOTIFICATION_PILOT', 'purge-only');
@@ -570,9 +590,11 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('closed notification pilot'
       redirectUri = origin + '/api/portal/auth/google/callback';
     vi.stubEnv('PARTICIPANT_GOOGLE_REDIRECT_URI', redirectUri);
     const google = simulatedGoogle(redirectUri);
+    const csrfKey = randomBytes(32).toString('hex');
+    vi.stubEnv('PORTAL_CSRF_KEY', csrfKey);
     const fake = vi.spyOn(runtime, 'portalEnvironment').mockReturnValue({
       google: { ...options, redirectUri },
-      csrfKey: randomBytes(32).toString('hex'),
+      csrfKey,
       store,
       sessions: runtime.portalPresentationSessions(participant),
       transport: google.transport,
@@ -603,6 +625,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('closed notification pilot'
       .set('Cookie', cookies)
       .expect(303);
     const page = await app.get('/app/auth/return').set(headers).set('Cookie', cookies).expect(200);
+    expect(page.text).toContain("location.replace('/app/participantes')");
     const csrf = page.text.match(/name="csrf" value="([^"]+)"/)?.[1];
     if (!csrf) throw Error('Missing CSRF');
     const done = await app
@@ -631,7 +654,20 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('closed notification pilot'
     const { operation } = message.confirmation;
     expect((await inbox().send({ kind: 'list' }).expect(200)).body).toMatchObject([{ operation }]);
     await inbox().send({ kind: 'open', operation }).expect(200);
-  });
+    if (process.env.QA_NOTIFICATION_CHROME_PORT_FILE) {
+      const visited = await runParticipantBrowser(
+        app,
+        origin,
+        process.env.QA_NOTIFICATION_CHROME_PORT_FILE,
+        (url) => google.use(url, { claims: { sub: 'participant-test' } }),
+      );
+      expect(visited).toContain('POST /api/facilitators/inbox');
+      expect(visited).toContain('POST /api/portal/auth/logout');
+      console.log(
+        'Chrome OIDC: synthetic Google, callback, participant return, inbox, opening and logout passed.',
+      );
+    }
+  }, 30000);
   it.each(['', 'purge-only'])(
     'allows only protected participant logout when pilot is %j',
     async (disabled) => {
@@ -741,6 +777,31 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('closed notification pilot'
       await expect(participantNotifications(live, { kind: 'list' })).rejects.toThrow();
     } finally {
       await execute("INSERT INTO schema_migrations(name) VALUES ('033.sql')");
+    }
+  });
+  it('keeps authorized history outside the current emission period and returns only recipient names and opening data', async () => {
+    const draft = await prepare();
+    await send(draft);
+    const [before] = (await history()) as { recipients: unknown[] }[];
+    expect(before.recipients).toEqual([{ person: 1, name: 'QA Synthetic', opened: null }]);
+    await execute('UPDATE periods SET month=IF(month=1,2,1) WHERE id=1');
+    try {
+      expect(await send({ kind: 'scope', activity: 1 })).toMatchObject({ groups: [] });
+      expect(await history()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ operation: draft.confirmation.operation }),
+        ]),
+      );
+      vi.stubEnv(
+        'NOTIFICATION_PILOT',
+        JSON.stringify({ ...config, activities: [{ activity: 1, groups: [3] }] }),
+      );
+      expect(await history()).toEqual([]);
+    } finally {
+      const [year, month] = commercialDate(Date.now()).split('-').map(Number);
+      await execute('UPDATE periods SET year=?,month=? WHERE id=1', [year, month]);
+      allow();
+      await maintainNotifications('recover');
     }
   });
 });

@@ -96,6 +96,10 @@ export function createApp(
     return res.sendFile('portal.html', { root: resolve('dist/client') });
   });
   if (hosts?.portal) {
+    app.get('/app/participantes', (_req, res) => {
+      res.set('Cache-Control', 'no-store');
+      return res.sendFile('portal.html', { root: resolve('dist/client') });
+    });
     const options = portalEnvironment(true);
     const participant = createPortalHttp(
       options,

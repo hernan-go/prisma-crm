@@ -210,6 +210,7 @@ export function hostBoundary(
     if (path === '/' || path === '/app') return redirect('/app/');
     if (path === '/app/')
       return (await available()) ? redirect('/app/facilitadores') : res.sendStatus(503);
+    if (path === '/app/participantes') return next();
     if (path === '/app/facilitadores')
       return facilitatorContext.run({ origin, revision: config.revision }, next);
     if (['/app/sw.js', '/app/manifest.webmanifest'].includes(path)) return next();

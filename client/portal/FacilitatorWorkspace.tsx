@@ -8,11 +8,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { BookOpen, Clock, House, Menu, UserRound, X } from 'lucide-react';
+import { Bell, BookOpen, Clock, House, Menu, UserRound, X } from 'lucide-react';
 import type {
   FacilitatorAgenda,
   FacilitatorWorkspaceProfile,
 } from '../../shared/facilitator-workspace';
+import { days as weekdays } from '../../shared/domain';
+import { activityLabel } from './notification-contract';
+import { Notifications } from './Notifications';
 import { WhatsAppLink } from '../WhatsAppLink';
 import './facilitator-workspace.css';
 import {
@@ -28,9 +31,10 @@ const Classes = lazy(() => import('./LearningClasses'));
 const destinations = [
   { label: 'Inicio', Icon: House },
   { label: 'Clases', Icon: BookOpen },
+  { label: 'Notificaciones', Icon: Bell },
   { label: 'Cuenta', Icon: UserRound },
 ] as const;
-const weekdays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
 type Page = (typeof destinations)[number]['label'];
 type AgendaState = {
   activity: number;
@@ -255,7 +259,7 @@ export function FacilitatorWorkspace({
                 >
                   {profile.activities.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.name}
+                      {activityLabel(item.name)}
                     </option>
                   ))}
                 </select>
@@ -293,7 +297,11 @@ export function FacilitatorWorkspace({
         )}
         <main className="fac-page" aria-busy={blocked}>
           {notice}
-          {page === 'Clases' ? (
+          {page === 'Notificaciones' ? (
+            <h1 ref={heading} tabIndex={-1}>
+              Notificaciones
+            </h1>
+          ) : page === 'Clases' ? (
             <h1 className="fac-classes-heading" ref={heading} tabIndex={-1}>
               Clases
             </h1>
@@ -311,7 +319,9 @@ export function FacilitatorWorkspace({
               <div className="fac-agenda-head">
                 <div>
                   <span className="fac-kicker">Agenda y participantes</span>
-                  <h2 id="fac-agenda-title">{selected?.name ?? 'Agenda'}</h2>
+                  <h2 id="fac-agenda-title">
+                    {selected ? activityLabel(selected.name) : 'Agenda'}
+                  </h2>
                 </div>
                 {!agendaBlocked && day !== undefined && (
                   <span className="fac-count" aria-live="polite">
@@ -394,6 +404,15 @@ export function FacilitatorWorkspace({
                 </>
               )}
             </section>
+          )}
+          {page === 'Notificaciones' && learning && (
+            <Notifications
+              activities={profile.activities}
+              send={learning}
+              guard={guard}
+              blocked={agendaBlocked || checking}
+              scopeRevision={agendaRevision}
+            />
           )}
           {page === 'Cuenta' && (
             <section className="fac-card fac-account" aria-label="Preferencias y acceso">

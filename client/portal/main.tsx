@@ -31,6 +31,10 @@ function Portal() {
     </>
   );
 }
+function Participant() {
+  const auth = usePortalAuth('participant');
+  return <PortalView {...auth} participant />;
+}
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
@@ -64,6 +68,8 @@ createRoot(document.getElementById('root')!).render(
           </main>
         )}
       </>
+    ) : location.pathname === '/app/participantes' ? (
+      <Participant />
     ) : (
       <Portal />
     )}

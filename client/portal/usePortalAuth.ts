@@ -11,6 +11,7 @@ export function portalFailure(error: unknown): PortalState {
           400: 'attempt',
           401: 'expired',
           403: 'denied',
+          404: 'unavailable',
           409: 'conflict',
           429: 'rateLimited',
           503: 'unavailable',
@@ -18,7 +19,7 @@ export function portalFailure(error: unknown): PortalState {
       )[status as 400] ?? 'error',
   };
 }
-export function usePortalAuth() {
+export function usePortalAuth(context: 'facilitator' | 'participant' = 'facilitator') {
   const [state, setState] = useState<PortalState>({ kind: 'loading' });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -35,7 +36,7 @@ export function usePortalAuth() {
     const own = ++revision.current;
     setState({ kind: 'loading' });
     try {
-      const session = await portalClient.session();
+      const session = await portalClient.session(context);
       if (!mounted.current || own !== revision.current) return;
       clearProtection();
       setState(
@@ -48,7 +49,7 @@ export function usePortalAuth() {
     } catch (error) {
       if (mounted.current && own === revision.current) setState(portalFailure(error));
     }
-  }, [clearProtection]);
+  }, [clearProtection, context]);
   useEffect(() => {
     mounted.current = true;
     void check();
