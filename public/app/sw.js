@@ -3,8 +3,14 @@
 const cacheName = 'oberon:portal:icons';
 const icons = new Map(
   [
-    ['/branding/portal-icon-192.png', 'b48fcc464d1ba8e17ac9246755864eb6ad2a2bf369a8f5738d854c0ff25eb8d0'],
-    ['/branding/portal-icon-512.png', '4c59602748abadbb8006ae066beb8484c7f3d2b17f4b4d437ab5c7d342348f33'],
+    [
+      '/branding/portal-icon-192.png',
+      'b48fcc464d1ba8e17ac9246755864eb6ad2a2bf369a8f5738d854c0ff25eb8d0',
+    ],
+    [
+      '/branding/portal-icon-512.png',
+      '4c59602748abadbb8006ae066beb8484c7f3d2b17f4b4d437ab5c7d342348f33',
+    ],
   ].map(([path, digest]) => [self.location.origin + path + '?v=' + digest, digest]),
 );
 
@@ -71,4 +77,17 @@ self.addEventListener('activate', (event) => {
       await self.clients.claim();
     })(),
   );
+});
+
+// The destination is a constant. Showing or clicking a push never records an opening.
+self.addEventListener('push', (event) => {
+  const activity = event.data?.json()?.activity;
+  if (typeof activity !== 'string' || !activity.trim()) return;
+  event.waitUntil(
+    self.registration.showNotification(activity, { body: 'Tenés un nuevo comunicado.' }),
+  );
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow('/app/participantes'));
 });

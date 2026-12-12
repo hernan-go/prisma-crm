@@ -19,6 +19,32 @@ async function requireHistoricalExpensePeriods(c: PoolConnection) {
     );
 }
 
+async function checkPushSchema(c: PoolConnection, installed: boolean) {
+  const [baseline] = await c.query<RowDataPacket[]>(
+    "SELECT name FROM schema_migrations WHERE name IN ('032.sql','033.sql')",
+  );
+  const [tables] = await c.query<RowDataPacket[]>(
+    "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('notification_push_jobs','notification_push_subscriptions')",
+  );
+  const [triggers] = await c.query<RowDataPacket[]>(
+    "SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME IN ('notification_push_link_update','notification_push_link_delete','notification_push_person','notification_push_identity','notification_push_role_add','notification_push_role_delete','notification_push_role_change','notification_push_google_delete','notification_push_google_update','notification_push_instructor','notification_push_portal','notification_push_session') AND ACTION_TIMING='AFTER'",
+  );
+  if (
+    baseline.length !== 2 ||
+    tables.length !== (installed ? 2 : 0) ||
+    triggers.length !== (installed ? 12 : 0)
+  )
+    throw Error('034.sql: baseline o esquema parcial.');
+  if (installed) {
+    await c.query(
+      'SELECT id,pilot,generation,user_id,person_id,installation,endpoint_hash,session_hash,sealed,created_at,expires_at FROM notification_push_subscriptions LIMIT 0',
+    );
+    await c.query(
+      'SELECT id,message_id,person_id,subscription_id,due_at,expires_at,attempts,state FROM notification_push_jobs LIMIT 0',
+    );
+  }
+}
+
 export async function migrate(through?: string, directory = resolve('server/migrations')) {
   const c = await pool.getConnection();
   let acquired = false;
@@ -46,6 +72,7 @@ export async function migrate(through?: string, directory = resolve('server/migr
         if (baseline.length !== 1 || objects.length !== ((found as RowDataPacket[]).length ? 6 : 0))
           throw Error('033.sql: baseline o esquema parcial.');
       }
+      if (name === '034.sql') await checkPushSchema(c, !!(found as RowDataPacket[]).length);
       if ((found as any[]).length) continue;
       if (name === '032.sql') {
         const [baseline] = await c.query<RowDataPacket[]>(
@@ -302,6 +329,7 @@ export async function migrate(through?: string, directory = resolve('server/migr
         );
         if (installed.length !== 4) throw Error('033.sql: postflight incompleto.');
       }
+      if (name === '034.sql') await checkPushSchema(c, true);
       if (name === '025.sql') await inspectPaymentSchema(c, 'created');
       try {
         await c.execute('INSERT INTO schema_migrations(name) VALUES (?)', [name]);

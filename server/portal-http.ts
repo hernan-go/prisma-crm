@@ -20,10 +20,12 @@ import {
   type PortalOidcContext,
   type PortalOidcStore,
 } from './portal-oidc-contracts.js';
+import { installationCookie } from './notification-push.js';
 import type { PortalBrowserCredentials } from './portal-sessions.js';
 
 export interface PortalHttpSessions {
   logout(credentials: {
+    installation?: string;
     portalTokens: string[];
     correlation?: { id: string; browserHash: string };
   }): Promise<void>;
@@ -88,6 +90,9 @@ function cookieValues(req: Request, names: string[]) {
 }
 export function portalBrowserCredentials(req: Request): PortalBrowserCredentials {
   return {
+    ...(singleCookie(req, installationCookie)
+      ? { installation: singleCookie(req, installationCookie) }
+      : {}),
     crmTokens: cookieValues(req, ['prisma_identity', '__Host-prisma_identity']),
     legacyPresent: cookieValues(req, ['prisma_admin', '__Host-prisma_admin']).length > 0,
     portalTokens: cookieValues(req, ['prisma_portal', '__Host-prisma_portal']),
@@ -235,9 +240,21 @@ export function createPortalHttp(
         throw new AppError(401, '');
       parsed = { id, browserHash: digest(browser) };
     }
+    const installs = participantOrigin ? cookieValues(req, [installationCookie]) : [];
+    if (installs.length > 1) throw new AppError(409, '');
+    const installation = installs[0];
     return {
-      binding: JSON.stringify(['logout', portalTokens[0] ?? null, raw ?? null]),
-      credentials: { portalTokens, ...(parsed ? { correlation: parsed } : {}) },
+      binding: JSON.stringify([
+        'logout',
+        portalTokens[0] ?? null,
+        raw ?? null,
+        installation ?? null,
+      ]),
+      credentials: {
+        portalTokens,
+        ...(installation ? { installation } : {}),
+        ...(parsed ? { correlation: parsed } : {}),
+      },
     };
   };
   const guard: RequestHandler = async (req, res, next) => {
@@ -306,6 +323,8 @@ export function createPortalHttp(
           await recoveryConfig!.sessions.logout(context.credentials);
           const portalName = secure ? '__Host-prisma_portal' : 'prisma_portal';
           const sessionOptions = { httpOnly: true, secure, sameSite: 'strict' as const, path: '/' };
+          if (participantOrigin && context.credentials.installation)
+            res.clearCookie(installationCookie, sessionOptions);
           res.clearCookie(portalName, sessionOptions);
           const { maxAge: _correlationAge, ...correlationClear } = correlation.options;
           const { maxAge: _csrfAge, ...csrfClear } = csrfOptions;

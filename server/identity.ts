@@ -125,6 +125,8 @@ export async function linkExternalIdentity(
   }
 }
 async function revokeAll(db: Connection, userId: string) {
+  if ((await query("SELECT name FROM schema_migrations WHERE name='034.sql'", [], db)).length)
+    await execute('DELETE FROM notification_push_subscriptions WHERE user_id=?', [userId], db);
   if ((await query("SELECT name FROM schema_migrations WHERE name='026.sql'", [], db)).length) {
     await execute(
       'UPDATE facilitator_owners SET revision=revision+1 WHERE user_id=?',

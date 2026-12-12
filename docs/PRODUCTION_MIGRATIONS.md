@@ -1,8 +1,17 @@
 # OBERON-SYSTEM — Migraciones productivas
 
+## 034 · Web Push del piloto cerrado
+
+Candidata local. 032 y 033 integradas, las tres pendientes de autorización y aplicación productiva independiente. 032 no contiene suscripciones ni entregas y 033 protege la identidad. 034 agrega persistencia y revocaciones independientes de la vida de la sesión.
+
+1. Antes de cualquier cambio acreditar destino, versión MySQL, respaldo general íntegro y ensayo de restauración aislado. Detener escritores, cron y despachos. Mantener NOTIFICATION_PUSH y NOTIFICATION_PILOT vacíos. Aplicar por separado 032, 033 y 034 en ese orden, con el artefacto aprobado y postflight individual. Verificar registros, InnoDB, tipos de referencias, ausencia de objetos parciales y coexistencia de triggers. Confirmar permisos CREATE, REFERENCES, TRIGGER, SELECT, INSERT del registro, visibilidad de metadatos, permisos del definidor para consultar y borrar, y política de binlog de SiteGround.
+2. 034 contiene dos CREATE TABLE y doce CREATE TRIGGER de una sentencia. El migrador separa por punto y coma y registra al final. Comparar tablas, índices, FK, cascadas, CHECK y los doce cuerpos, eventos y definidores con el archivo revisado mediante SHOW CREATE. Comprobar tablas vacías y registro único. La detección automática de presencia y columnas no prueba la equivalencia completa.
+3. El DDL no tiene rollback global. Ante interrupción, detenerse, identificar último paso y reconciliar objetos y diario. No repetir a ciegas ni fabricar registros. Completar solo lo faltante o restaurar en aislamiento con autorización independiente. Para revertir código dejar el esquema aditivo y el piloto apagado.
+4. Después de revisión, CI candidata e integrada y gates anteriores, desplegar manualmente con autorización separada. Verificar SHA activo, CRM, acceso y actualización del facilitador, rutas, logout, consentimiento, mantenimiento y denegación por defecto antes de autorizar un piloto. Autodeploy deshabilitado. [Activación y recuperación](ARCHITECTURE.md#web-push-del-piloto).
+
 ## 033 · Identidad del participante piloto
 
-Candidata local, ensayada en MySQL sintético. Sin autorización productiva.
+Integrada, ensayada en MySQL sintético. Sin autorización productiva.
 
 - Preflight. Acreditar destino, exclusividad, respaldo general restaurable, 032 registrada, tablas InnoDB y fila única de estado id=1. Detener escrituras y mantener el piloto apagado. Verificar ausencia de registro 033, ambas columnas y los cuatro triggers de 033. En SiteGround confirmar ALTER, CREATE e INSERT para ALTER TABLE, SELECT, INSERT del registro, visibilidad de metadatos y TRIGGER sobre education_person_links. Verificar permisos efectivos del definidor para TRIGGER, SELECT y UPDATE sobre los objetos correspondientes, coexistencia de triggers y restricciones del binlog con el proveedor. Si falta un permiso, detenerse.
 - Aplicación. Seis sentencias simples separadas por punto y coma, sin DELIMITER. Cada DDL puede confirmar por separado. El migrador exige cero objetos antes o seis si ya está registrada, y comprueba cuatro triggers AFTER antes de registrar.

@@ -63,6 +63,26 @@
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
+.push-consent {
+  margin-block-start: 1.5rem;
+  padding-block-start: 1rem;
+  border-top: 1px solid #7d948b;
+}
+.push-consent h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+.push-consent p {
+  margin-bottom: 1rem;
+  font-size: 1rem;
+}
+.portal-participant .portal-notice {
+  color: #214639;
+}
+.portal-participant button {
+  max-width: 100%;
+  white-space: normal;
+}
 .notice-list {
   padding: 0;
   list-style: none;

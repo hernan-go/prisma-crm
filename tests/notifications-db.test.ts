@@ -1,3 +1,4 @@
+import webpush from 'web-push';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
@@ -12,7 +13,7 @@ import { runParticipantBrowser } from './browser/notification-oidc';
 import { options, simulatedGoogle } from './oidc-helper';
 import { mutateEducation } from '../server/education-access';
 import { createIdentitySession, authenticateIdentitySession } from '../server/identity';
-import { sessionDigest } from '../server/identity';
+import { revokeIdentitySessions, sessionDigest } from '../server/identity';
 import { createPortalSessionService } from '../server/portal-sessions';
 import { mysqlPortalOidcStore } from '../server/portal-oidc-store';
 import { transaction } from '../server/db';
@@ -105,6 +106,11 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('closed notification pilot'
     await execute('ALTER TABLE portal_access_state DROP COLUMN participant_min_seq');
     await migrate('033.sql');
     await migrate('033.sql');
+    await execute('CREATE TABLE notification_push_jobs (id INT)');
+    await expect(migrate('034.sql')).rejects.toThrow('parcial');
+    await execute('DROP TABLE notification_push_jobs');
+    await migrate('034.sql');
+    await migrate('034.sql');
     for (const [id, role] of [
       [actor, 'admin'],
       [effective, 'facilitator'],
@@ -803,5 +809,302 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('closed notification pilot'
       allow();
       await maintainNotifications('recover');
     }
+  });
+  describe('voluntary push', () => {
+    const installation = randomBytes(32).toString('hex');
+    const key = webpush.generateVAPIDKeys();
+    const subscription = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/synthetic-token',
+      keys: {
+        auth: randomBytes(16).toString('base64url'),
+        p256dh: webpush.generateVAPIDKeys().publicKey,
+      },
+    };
+    const push = async (kind: string, extra = {}) =>
+      participantNotifications(token, { kind, ...extra }, installation);
+    const consent = async () => {
+      const status = await push('pushStatus');
+      if (!('binding' in status)) throw Error('Missing consent binding');
+      return push('subscribe', { subscription, binding: status.binding });
+    };
+    const transport = vi.fn(
+      async (_url: string, _options: RequestInit) => new Response(null, { status: 201 }),
+    );
+    const pushSettings = JSON.stringify({
+      ...key,
+      subject: 'mailto:test@example.test',
+      generation: randomUUID(),
+      encryption: randomBytes(32).toString('base64url'),
+    });
+    beforeAll(async () => {
+      vi.stubEnv('NOTIFICATION_PUSH', pushSettings);
+      await maintainNotifications('recover');
+      token = await login();
+    });
+    it('rejects arbitrary destinations, roles and caller-selected identities', async () => {
+      const status = await push('pushStatus');
+      if (!('binding' in status)) throw Error('Missing consent binding');
+      const { binding } = status;
+      expect(status).toMatchObject({ active: false, publicKey: key.publicKey });
+      await expect(push('subscribe', { subscription, user, binding })).rejects.toThrow();
+      for (const endpoint of [
+        'https://localhost/x',
+        'https://fcm.googleapis.com.example.test/fcm/send/x',
+        'https://fcm.googleapis.com/other',
+      ])
+        await expect(
+          push('subscribe', { subscription: { ...subscription, endpoint }, binding }),
+        ).rejects.toThrow();
+      await expect(
+        participantNotifications(
+          personal,
+          { kind: 'subscribe', subscription, binding },
+          installation,
+        ),
+      ).rejects.toThrow();
+    });
+    it('sends only new notices once after absolute session expiry and revokes on explicit logout even without a session', async () => {
+      await send(await prepare());
+      await consent();
+      const cmd = await prepare();
+      await Promise.all([send(cmd), send(cmd)]);
+      await execute('UPDATE identity_sessions SET created_at=1,expires_at=2 WHERE token_hash=?', [
+        sessionDigest(token),
+      ]);
+      await expect(read(cmd.confirmation.operation)).rejects.toThrow();
+      const { dispatchPush } = await import('../server/notification-dispatch');
+      await Promise.all([dispatchPush(transport), dispatchPush(transport)]);
+      expect(transport).toHaveBeenCalledTimes(1);
+      const [url, req] = transport.mock.calls[0];
+      expect(url).toBe(subscription.endpoint);
+      expect(req.redirect).toBe('error');
+      expect(String(req.body)).not.toContain(draft.title);
+      expect(await query('SELECT state FROM notification_push_jobs')).toEqual([
+        { state: 'accepted' },
+      ]);
+      await send(await prepare());
+      await participant.logout({ portalTokens: [], installation });
+      await dispatchPush(transport);
+      expect(transport).toHaveBeenCalledTimes(1);
+      token = await login();
+      expect(await push('pushStatus')).toMatchObject({ active: false });
+    });
+    it('keeps an unaffected grant, drops the last one permanently and cancels on withdrawal', async () => {
+      const { dispatchPush } = await import('../server/notification-dispatch');
+      transport.mockClear();
+      await consent();
+      await send(await prepare());
+      await enrollment([2]);
+      await dispatchPush(transport);
+      expect(transport).toHaveBeenCalledTimes(1);
+      await send(await prepare());
+      await enrollment([1]);
+      await enrollment([1, 2]);
+      await dispatchPush(transport);
+      expect(transport).toHaveBeenCalledTimes(1);
+      await send(await prepare());
+      await push('unsubscribe');
+      await consent();
+      await dispatchPush(transport);
+      expect(transport).toHaveBeenCalledTimes(1);
+    });
+    it('rolls back revocation, then removes consent and jobs across disable and re-enable', async () => {
+      await send(await prepare());
+      await expect(
+        transaction(async (db) => {
+          await execute('UPDATE education_person_links SET enabled=0', [], db);
+          throw Error('rollback');
+        }),
+      ).rejects.toThrow('rollback');
+      expect(await push('pushStatus')).toMatchObject({ active: true });
+      await execute('UPDATE education_person_links SET enabled=0');
+      await execute('UPDATE education_person_links SET enabled=1');
+      token = await login();
+      expect(await push('pushStatus')).toMatchObject({ active: false });
+      expect(await query('SELECT state FROM notification_push_jobs')).toHaveLength(0);
+    });
+    it('bounds transient retries, invalidates gone endpoints and never retries uncertainty', async () => {
+      const { dispatchPush } = await import('../server/notification-dispatch');
+      await consent();
+      transport.mockClear();
+      const due = () => execute('UPDATE notification_push_jobs SET due_at=0');
+      await send(await prepare());
+      transport.mockImplementation(async () => new Response(null, { status: 503 }));
+      for (let i = 0; i < 4; i++) {
+        await due();
+        await dispatchPush(transport);
+      }
+      expect(transport).toHaveBeenCalledTimes(3);
+      await send(await prepare());
+      transport.mockRejectedValueOnce(Error('unknown'));
+      await dispatchPush(transport);
+      await due();
+      await dispatchPush(transport);
+      expect(transport).toHaveBeenCalledTimes(4);
+      await send(await prepare());
+      transport.mockResolvedValueOnce(new Response(null, { status: 410 }));
+      await dispatchPush(transport);
+      expect(await push('pushStatus')).toMatchObject({ active: false });
+    });
+    it('binds an opt-in to the session that rendered it and rejects reuse across logout', async () => {
+      const status = await push('pushStatus');
+      if (!('binding' in status)) throw Error('Missing consent binding');
+      expect(status.binding).toMatch(/^[a-f0-9]{64}$/);
+      const old = token;
+      token = await login();
+      await expect(push('subscribe', { subscription, binding: status.binding })).rejects.toThrow();
+      await participant.logout({ portalTokens: [old] });
+    });
+    it('preserves other installations on logout and requires new consent after general revocation', async () => {
+      const { dispatchPush } = await import('../server/notification-dispatch');
+      transport.mockClear();
+      transport.mockResolvedValue(new Response(null, { status: 201 }));
+      await consent();
+      const other = randomBytes(32).toString('hex');
+      const second = await login();
+      const status = await participantNotifications(second, { kind: 'pushStatus' }, other);
+      if (!('binding' in status)) throw Error('Missing consent binding');
+      await participantNotifications(
+        second,
+        {
+          kind: 'subscribe',
+          binding: status.binding,
+          subscription: { ...subscription, endpoint: subscription.endpoint + '-second' },
+        },
+        other,
+      );
+      await send(await prepare());
+      await participant.logout({ portalTokens: [token], installation });
+      await dispatchPush(transport);
+      expect(transport).toHaveBeenCalledTimes(1);
+      expect(transport.mock.calls[0][0]).toBe(subscription.endpoint + '-second');
+      await send(await prepare());
+      await execute("UPDATE identity_users SET status='disabled' WHERE id=?", [user]);
+      await execute("UPDATE identity_users SET status='enabled' WHERE id=?", [user]);
+      await dispatchPush(transport);
+      expect(transport).toHaveBeenCalledTimes(1);
+      token = await login();
+      expect(await query('SELECT id FROM notification_push_subscriptions')).toHaveLength(0);
+    });
+    it('blocks foreign recipients, lost assignments and expired work before contacting the provider', async () => {
+      const { dispatchPush } = await import('../server/notification-dispatch');
+      transport.mockClear();
+      await consent();
+      await send(await prepare());
+      await execute('UPDATE facilitator_assignments SET enabled=0 WHERE activity_id=1');
+      await dispatchPush(transport);
+      await execute('UPDATE facilitator_assignments SET enabled=1 WHERE activity_id=1');
+      await send(await prepare());
+      await execute('UPDATE notification_push_jobs SET expires_at=1');
+      await dispatchPush(transport);
+      await send(await prepare());
+      vi.stubEnv(
+        'NOTIFICATION_PILOT',
+        JSON.stringify({ ...config, recipients: [{ person: 1, user: randomUUID() }] }),
+      );
+      try {
+        await dispatchPush(transport);
+      } finally {
+        allow();
+      }
+      await dispatchPush(transport);
+      expect(transport).not.toHaveBeenCalled();
+      await maintainNotifications('purge');
+      expect(await query('SELECT id FROM notification_push_jobs WHERE expires_at=1')).toHaveLength(
+        0,
+      );
+    });
+    it('cancels by secure installation cookie with CSRF even after session expiry and pilot shutdown', async () => {
+      const headers = { Host: 'app.example.test', Origin: 'https://app.example.test' };
+      vi.stubEnv('PORTAL_CSRF_KEY', randomBytes(32).toString('hex'));
+      const app = request(createApp({}, {}, {}, false, false));
+      const auth = '__Host-prisma_portal=' + token;
+      const inbox = () =>
+        app
+          .post('/api/facilitators/inbox')
+          .set(headers)
+          .set('X-Oberon-Request', '1')
+          .set('X-Oberon-Tab', randomUUID());
+      const status = await inbox().set('Cookie', auth).send({ kind: 'pushStatus' }).expect(200);
+      const cookie = status.headers['set-cookie'][0];
+      expect(cookie).toMatch(/^__Host-oberon_push=.*HttpOnly; Secure; SameSite=Strict/);
+      const install = cookie.split(';')[0];
+      const input = { kind: 'subscribe', subscription, binding: status.body.binding };
+      await inbox()
+        .set('Cookie', [auth, install])
+        .set('Origin', 'https://example.test')
+        .send(input)
+        .expect(403);
+      // An endpoint still owned by the previous installation cannot be taken over.
+      await inbox().set('Cookie', [auth, install]).send(input).expect(403);
+      await push('unsubscribe');
+      await inbox().set('Cookie', [auth, install]).send(input).expect(200);
+      await execute('UPDATE identity_sessions SET created_at=1,expires_at=2 WHERE token_hash=?', [
+        sessionDigest(token),
+      ]);
+      await send(await prepare());
+      expect(await query('SELECT id FROM notification_push_jobs')).toHaveLength(1);
+      vi.stubEnv('NOTIFICATION_PILOT', 'purge-only');
+      vi.stubEnv('NOTIFICATION_PUSH', '');
+      try {
+        const api = '/api/portal/auth/logout';
+        const challenge = await app
+          .get(api + '-csrf')
+          .set(headers)
+          .set('Cookie', install)
+          .expect(200);
+        const logout = () =>
+          app
+            .post(api)
+            .set(headers)
+            .set('Cookie', [install, challenge.headers['set-cookie'][0].split(';')[0]]);
+        await logout().expect(403);
+        expect(await query('SELECT id FROM notification_push_jobs')).toHaveLength(1);
+        await logout().set('X-Portal-CSRF', challenge.body.csrf).expect(200);
+        expect(await query('SELECT id FROM notification_push_subscriptions')).toHaveLength(0);
+        expect(await query('SELECT id FROM notification_push_jobs')).toHaveLength(0);
+      } finally {
+        allow();
+        vi.stubEnv('NOTIFICATION_PUSH', pushSettings);
+      }
+      token = await login();
+    });
+    it('drops prior jobs on global revocation even without a live session, caps D10 and isolates generation changes', async () => {
+      const { dispatchPush } = await import('../server/notification-dispatch');
+      transport.mockClear();
+      await consent();
+      for (let i = 0; i < 11; i++) await send(await prepare());
+      expect(await query('SELECT id FROM notification_push_jobs')).toHaveLength(10);
+      vi.stubEnv(
+        'NOTIFICATION_PUSH',
+        JSON.stringify({ ...JSON.parse(pushSettings), generation: randomUUID() }),
+      );
+      try {
+        await dispatchPush(transport);
+      } finally {
+        vi.stubEnv('NOTIFICATION_PUSH', pushSettings);
+      }
+      expect(transport).not.toHaveBeenCalled();
+      await execute('UPDATE identity_sessions SET created_at=1,expires_at=2 WHERE token_hash=?', [
+        sessionDigest(token),
+      ]);
+      await revokeIdentitySessions(user, actor);
+      token = await login();
+      expect(await push('pushStatus')).toMatchObject({ active: false });
+      await consent();
+      await dispatchPush(transport);
+      expect(transport).not.toHaveBeenCalled();
+      await push('unsubscribe');
+    });
+    it('blocks restored, revoked and historical jobs', async () => {
+      const { dispatchPush } = await import('../server/notification-dispatch');
+      transport.mockClear();
+      await consent();
+      await send(await prepare());
+      await maintainNotifications('recover');
+      await dispatchPush(transport);
+      expect(transport).not.toHaveBeenCalled();
+      expect(await query('SELECT id FROM notification_push_subscriptions')).toHaveLength(0);
+    });
   });
 });

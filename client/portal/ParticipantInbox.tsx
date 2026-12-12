@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { activityLabel, detail, noticeDate, summary } from './notification-contract';
+import { PushConsent } from './PushConsent';
 import { PortalError } from './http';
 import './notifications.css';
 
@@ -125,6 +126,7 @@ export function ParticipantInbox({ onAccessLost }: { onAccessLost: () => void })
       ) : (
         !error && <p role="status">Cargando la bandeja…</p>
       )}
+      {!opened && rows && <PushConsent request={inbox} />}
     </section>
   );
 }

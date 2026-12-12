@@ -123,6 +123,11 @@ export function PortalView({
                 Volver a comprobar
               </button>
             )}
+            {participant && anonymous && (
+              <button className="portal-secondary" disabled={busy} onClick={onLogout}>
+                Desactivar avisos en este dispositivo
+              </button>
+            )}
             {!loading && !anonymous && (
               <button
                 className={authenticated ? 'portal-primary' : 'portal-secondary'}

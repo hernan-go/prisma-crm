@@ -45,6 +45,8 @@ import {
 import { sendLearningBackup } from './learning-backup-http.js';
 import { beginLearningPdf, confirmLearningPdf, readLearningPdf } from './learning-materials.js';
 import { learningId, learningRequest } from '../shared/learning.js';
+import { randomBytes } from 'node:crypto';
+import { installationCookie, consentLifetime } from './notification-push.js';
 import { facilitatorNotifications, participantNotifications } from './notifications.js';
 import { portalBrowserCredentials } from './portal-http.js';
 const classActions = [
@@ -322,7 +324,27 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
             .some((part) => part.trim().startsWith('__Host-prisma_portal='))
         )
           throw denied();
-        return res.json(await participantNotifications(credentials.portalTokens[0], req.body));
+        const installation =
+          credentials.installation ??
+          (req.body?.kind === 'pushStatus' ? randomBytes(32).toString('hex') : undefined);
+        const result = await participantNotifications(
+          credentials.portalTokens[0],
+          req.body,
+          installation,
+        );
+        if (
+          installation &&
+          ((!credentials.installation && req.body?.kind === 'pushStatus') ||
+            req.body?.kind === 'subscribe')
+        )
+          res.cookie(installationCookie, installation, {
+            httpOnly: true,
+            secure: true,
+            sameSite: 'strict',
+            path: '/',
+            maxAge: consentLifetime,
+          });
+        return res.json(result);
       }
       if (classActions.includes(action)) {
         if (crm || req.get('x-oberon-context')) throw denied();

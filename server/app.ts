@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { deployment, hostBoundary } from './portal-host.js';
 import express from 'express';
 import helmet from 'helmet';
@@ -96,9 +97,32 @@ export function createApp(
     return res.sendFile('portal.html', { root: resolve('dist/client') });
   });
   if (hosts?.portal) {
-    app.get('/app/participantes', (_req, res) => {
-      res.set('Cache-Control', 'no-store');
-      return res.sendFile('portal.html', { root: resolve('dist/client') });
+    app.get('/app/participantes', async (_req, res) => {
+      const page = await readFile(resolve('dist/client', 'portal.html'), 'utf8');
+      if (!page.includes('/app/manifest.webmanifest')) return res.sendStatus(503);
+      return res
+        .set('Cache-Control', 'no-store')
+        .type('html')
+        .send(page.replace('/app/manifest.webmanifest', '/app/participant.webmanifest'));
+    });
+    app.get('/app/participant.webmanifest', async (_req, res) => {
+      const base = JSON.parse(
+        await readFile(resolve('public/app', 'manifest.webmanifest'), 'utf8'),
+      );
+      const entry = '/app/participantes';
+      return res
+        .set('Cache-Control', 'no-store')
+        .type('application/manifest+json')
+        .send(
+          JSON.stringify({
+            ...base,
+            id: entry,
+            scope: entry,
+            start_url: entry,
+            name: 'PRISMA · Participantes',
+            short_name: 'Participantes',
+          }),
+        );
     });
     const options = portalEnvironment(true);
     const participant = createPortalHttp(

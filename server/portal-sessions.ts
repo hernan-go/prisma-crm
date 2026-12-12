@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { participantAdmission, participantPrincipal } from './participant-principal.js';
 import { pilotConfig } from './notification-pilot.js';
@@ -12,11 +12,13 @@ import type { PortalEvidenceReference } from './portal-oidc-contracts.js';
 import type { PortalTransaction } from '../shared/portal.js';
 
 export interface PortalBrowserCredentials {
+  installation?: string;
   crmTokens: string[];
   legacyPresent: boolean;
   portalTokens: string[];
 }
 export interface PortalLogoutCredentials {
+  installation?: string;
   portalTokens: string[];
   correlation?: { id: string; browserHash: string };
 }
@@ -105,8 +107,15 @@ export function createPortalSessionService(participant = false) {
         )
           throw deny();
       }
-      if (!presentedHash && !credentials.correlation) return;
+      const install = participant && credentials.installation;
+      if (!presentedHash && !credentials.correlation && !install) return;
       await withPortalDatabase(async (db) => {
+        if (install)
+          await execute(
+            'DELETE FROM notification_push_subscriptions WHERE installation=?',
+            [createHash('sha256').update(install).digest()],
+            db,
+          );
         const hashes = new Set<string>(presentedHash ? [presentedHash] : []);
         const c = credentials.correlation;
         if (c) {
@@ -246,6 +255,16 @@ export function createPortalSessionService(participant = false) {
           if (participant) {
             if (crm || proof.expectedCrmUserId || credentials.legacyPresent) throw conflict();
             await participantAdmission(db, account.user_id);
+            if (credentials.installation)
+              await execute(
+                'DELETE FROM notification_push_subscriptions WHERE installation=? AND (user_id<>? OR pilot<>?)',
+                [
+                  createHash('sha256').update(credentials.installation).digest(),
+                  account.user_id,
+                  pilotConfig().pilot,
+                ],
+                db,
+              );
           }
           if (
             (proof.expectedCrmUserId !== null && proof.expectedCrmUserId !== account.user_id) ||

@@ -4,8 +4,9 @@ import { commercialDate } from '../shared/education.js';
 import { execute, query, transaction, type Connection } from './db.js';
 import { AppError } from './errors.js';
 import { withActivity } from './facilitator-access.js';
-import { atomic, audit, denied, time } from './facilitator-store.js';
+import { atomic, audit, denied, time, profile, owner } from './facilitator-store.js';
 import { id, groups, type Pilot, pilotConfig } from './notification-pilot.js';
+import { enqueuePush, managePush, pushCommands, hasPush } from './notification-push.js';
 import { participantPrincipal } from './participant-principal.js';
 
 const day = 86400000;
@@ -244,6 +245,7 @@ export function facilitatorNotifications(
           [mid, m.person, m.groupId, m.slot, m.membership, activity, m.offering],
           db,
         );
+      await enqueuePush(db, p, mid, issued);
       return { status: 'issued', operation: c.operation };
     },
     proof,
@@ -295,20 +297,7 @@ async function history(db: Connection, p: Pilot, activity: number, now: number) 
   return messages;
 }
 
-const inbox = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('list') }),
-  z.strictObject({ kind: z.literal('open'), operation: z.uuid() }),
-]);
-export function participantNotifications(token: string, raw: unknown) {
-  const p = pilotConfig();
-  const input = inbox.parse(raw);
-  return atomic(async (db) => {
-    await signingKey(db);
-    const principal = await participantPrincipal(db, token);
-    const now = await time(db);
-    const rows = await query<Message & { id: number; opened: number | null; groupId: number }>(
-      `SELECT m.id,m.operation_id operation,m.title,m.message,m.issued_at issued,m.activity_id activity,a.name,r.opened_at opened,g.schedule_id groupId
-   FROM notification_pilot_messages m JOIN notification_pilot_recipients r ON r.message_id=m.id
+const grantSource = `   FROM notification_pilot_messages m JOIN notification_pilot_recipients r ON r.message_id=m.id
    JOIN notification_pilot_grants g ON g.message_id=m.id AND g.person_id=r.person_id
    JOIN enrollment_slots x ON x.id=g.slot_id AND x.schedule_id=g.schedule_id
    JOIN enrollments e ON e.id=x.enrollment_id AND e.person_id=r.person_id AND e.activity_id=m.activity_id
@@ -318,6 +307,92 @@ export function participantNotifications(token: string, raw: unknown) {
    JOIN activities a ON a.id=m.activity_id AND a.active=1
    JOIN periods per ON per.id=e.period_id AND per.year=? AND per.month=?
    WHERE m.pilot=? AND m.effective_id=? AND r.person_id=? AND m.issued_at>?
+`;
+export async function pushActivity(
+  db: Connection,
+  p: Pilot,
+  mid: number,
+  person: number,
+  now: number,
+) {
+  const [message] = await query<{ activity: number; actor: string; delegation: string | null }>(
+    `SELECT m.activity_id activity,f.actor_id actor,f.delegation_id delegation
+ FROM notification_pilot_messages m JOIN facilitator_events f ON f.operation_id=m.operation_id AND f.event=? AND f.activity_id=m.activity_id AND f.effective_id=m.effective_id
+ WHERE m.id=? AND m.pilot=? AND m.effective_id=? FOR UPDATE`,
+    [event, mid, p.pilot, p.effective],
+    db,
+  );
+  if (!message || !p.actors.includes(message.actor)) throw denied();
+  const { activity, actor, delegation } = message;
+  if ((await profile(db, p.effective)).suspended) throw denied();
+  const [grant] = await query<{ revision: number }>(
+    'SELECT revision FROM facilitator_assignments WHERE user_id=? AND activity_id=? AND enabled=1 FOR UPDATE',
+    [p.effective, activity],
+    db,
+  );
+  if (!grant) throw denied();
+  if (delegation) {
+    if (!(await owner(db, actor)).can_delegate) throw denied();
+    const [valid] = await query(
+      `SELECT d.id FROM facilitator_delegations d JOIN facilitator_sessions s ON s.id=d.session_id
+ WHERE d.id=? AND d.user_id=? AND d.activity_id=? AND d.revoked_at IS NULL AND d.expires_at>? AND d.assignment_revision=? AND s.user_id=? AND s.kind='owner' AND s.revoked_at IS NULL AND s.expires_at>? FOR UPDATE`,
+      [delegation, p.effective, activity, now, grant.revision, actor, now],
+      db,
+    );
+    if (!valid) throw denied();
+  } else if (actor !== p.effective) throw denied();
+  const selected = (
+    await query<{ schedule_id: number }>(
+      'SELECT schedule_id FROM notification_pilot_groups WHERE message_id=? FOR UPDATE',
+      [mid],
+      db,
+    )
+  ).map((g) => g.schedule_id);
+  if (
+    !selected.length ||
+    (await authorizedGroups(db, p, activity, selected, now)).length !== selected.length
+  )
+    throw denied();
+  const original = await query<{ person_id: number }>(
+    'SELECT person_id FROM notification_pilot_recipients WHERE message_id=? FOR UPDATE',
+    [mid],
+    db,
+  );
+  if (original.some((o) => !p.recipients.some((r) => r.person === o.person_id))) throw denied();
+  const [row] = await query<{ name: string }>(
+    `SELECT a.name ${grantSource} AND m.id=? AND g.schedule_id IN (${marks(selected)}) FOR UPDATE`,
+    [
+      ...currentMonth(now).split('-').map(Number),
+      p.pilot,
+      p.effective,
+      person,
+      now - 90 * day,
+      mid,
+      ...selected,
+    ],
+    db,
+  );
+  if (!row || currentMonth(now) !== currentMonth(await time(db))) throw denied();
+  return label(row.name);
+}
+
+const inbox = z.discriminatedUnion('kind', [
+  ...pushCommands,
+  z.strictObject({ kind: z.literal('list') }),
+  z.strictObject({ kind: z.literal('open'), operation: z.uuid() }),
+]);
+export function participantNotifications(token: string, raw: unknown, installation?: string) {
+  const p = pilotConfig();
+  const input = inbox.parse(raw);
+  return atomic(async (db) => {
+    const control = await signingKey(db);
+    const principal = await participantPrincipal(db, token);
+    if (input.kind !== 'list' && input.kind !== 'open')
+      return managePush(db, p, principal, token, installation, input, control);
+    const now = await time(db);
+    const rows = await query<Message & { id: number; opened: number | null; groupId: number }>(
+      `SELECT m.id,m.operation_id operation,m.title,m.message,m.issued_at issued,m.activity_id activity,a.name,r.opened_at opened,g.schedule_id groupId
+${grantSource}
    ORDER BY m.id DESC FOR UPDATE`,
       [
         ...currentMonth(now).split('-').map(Number),
@@ -367,6 +442,14 @@ export function participantNotifications(token: string, raw: unknown) {
 export function maintainNotifications(mode: 'purge' | 'recover') {
   return transaction(async (db) => {
     await signingKey(db);
+    if (await hasPush(db)) {
+      if (mode === 'recover') await execute('DELETE FROM notification_push_subscriptions', [], db);
+      else {
+        const now = await time(db);
+        await execute('DELETE FROM notification_push_jobs WHERE expires_at<=?', [now], db);
+        await execute('DELETE FROM notification_push_subscriptions WHERE expires_at<=?', [now], db);
+      }
+    }
     if (mode === 'recover') {
       await execute(
         'UPDATE notification_pilot_control SET secret=RANDOM_BYTES(32) WHERE id=1',

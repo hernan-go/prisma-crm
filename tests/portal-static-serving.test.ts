@@ -32,7 +32,8 @@ vi.mock('../server/facilitator-store.js', async (importOriginal) => ({
 
 const credentials = await testCredentials();
 const app = () => createApp({ ...credentials, store: memorySessions() }, {}, {}, false, false);
-const portalHtml = '<!doctype html><title>Synthetic facilitator portal</title>';
+const portalHtml =
+  '<!doctype html><title>Synthetic facilitator portal</title><link rel="manifest" href="/app/manifest.webmanifest">';
 const crmHtml = '<!doctype html><title>Synthetic CRM</title>';
 let temporary: string;
 
@@ -146,6 +147,23 @@ function split(open = true) {
   vi.stubEnv('FACILITATOR_POLICY_REVISION', '2');
   return request(app());
 }
+it('launches participants at their own entry without changing installed facilitators', async () => {
+  const http = split();
+  const page = await http.get('/app/participantes').set('Host', portalHost).expect(200);
+  expect(page.text).toContain('/app/participant.webmanifest');
+  const manifest = await http
+    .get('/app/participant.webmanifest')
+    .set('Host', portalHost)
+    .expect(200);
+  expect(JSON.parse(manifest.text)).toMatchObject({
+    id: '/app/participantes',
+    start_url: '/app/participantes',
+    scope: '/app/participantes',
+    display: 'standalone',
+  });
+  await http.get('/app/participant.webmanifest').set('Host', crm).expect(404);
+  await http.get('/app/facilitadores').set('Host', portalHost).expect(200, portalHtml);
+});
 it('keeps CRM and the portal terminal even under a hidden deployment root', async () => {
   const http = split();
   await http.get('/').set('Host', crm).expect(200, crmHtml);
