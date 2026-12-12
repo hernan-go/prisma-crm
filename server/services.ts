@@ -93,7 +93,15 @@ export async function enrollmentInDB(body: unknown, db: Connection, id?: number)
       [p.person_id, p.period_id, p.activity_id, eid],
       db,
     );
-    await execute('DELETE FROM enrollment_slots WHERE enrollment_id=?', [eid], db);
+    // Keep slot identities only for uninterrupted membership. Deleted slots revoke notification grants.
+    const keep = p.schedule_ids.filter((sid) => retained.includes(sid));
+    if (keep.length)
+      await execute(
+        `DELETE FROM enrollment_slots WHERE enrollment_id=? AND (schedule_id IS NULL OR schedule_id NOT IN (${keep.map(() => '?').join(',')}))`,
+        [eid, ...keep],
+        db,
+      );
+    else await execute('DELETE FROM enrollment_slots WHERE enrollment_id=?', [eid], db);
   } else {
     eid = (
       await execute(
@@ -104,11 +112,12 @@ export async function enrollmentInDB(body: unknown, db: Connection, id?: number)
     ).insertId;
   }
   for (const s of selected)
-    await execute(
-      'INSERT INTO enrollment_slots(enrollment_id,day,start,end,schedule_id) VALUES (?,?,?,?,?)',
-      [eid, s.day, s.start, s.end, s.id],
-      db,
-    );
+    if (!retained.includes(s.id))
+      await execute(
+        'INSERT INTO enrollment_slots(enrollment_id,day,start,end,schedule_id) VALUES (?,?,?,?,?)',
+        [eid, s.day, s.start, s.end, s.id],
+        db,
+      );
   await execute('UPDATE period_activities SET ever_used=1 WHERE id=?', [offering.id], db);
   for (const s of selected)
     await execute('UPDATE activity_schedules SET ever_used=1 WHERE id=?', [s.id], db);

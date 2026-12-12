@@ -1,12 +1,16 @@
 # OBERON-SYSTEM — Estado actual
 
+**12/12/2026.** R4.4 integrada, desplegada y aceptada. [Cierre definitivo de PWA-6C](iterations/2026-12-pwa-6c-ux.md#r44--cierre-de-pwa-6c). PWA-6D.1 tiene implementación local del backend y migración aditiva 032 en laboratorio sintético. Pendientes revisión independiente, integración, migración productiva, despliegue y aceptación. No hay envío externo, UI nueva ni habilitación de participantes.
+
+### Antecedentes de PWA-6C
+
 PWA-6C-UX-R3 se integró y desplegó en SG-2027 el 10/12/2026 a las 02:22 sobre `4e00216543bb9783e0af2c93249724b41f7f9901`. Las CI candidata #162 e integrada #163 aprobaron 13/13. El propietario acreditó el smoke productivo del CRM 5/5 y la aceptación física en Xiaomi 11 con observaciones y 80 % de satisfacción UX. Aprobó autoguardado y minimización/restauración. Rechazó la cursiva y aprobó retirar su control en R4. [Informe](iterations/2026-12-pwa-6c-ux.md).
 
 PWA-6C-UX-R4.1 se integró en `8ecfc5e1938e4a8a6bade9833a0dcc863e92fd13` y se desplegó en SG-2027 el 10/12/2026 a las 05:50, release `1796892656-imvkrk`, build exit code 0. CI candidata #164 e integrada #165 aprobaron 13/13. El propietario acreditó smoke CRM 5/5. La aceptación en Xiaomi 11 sigue abierta por observaciones UX/UI y dos defectos de ingreso, tema híbrido y logo roto.
 
 R4.2 está integrada en `752c1f818570d0a9cb8d1bad08340add99121c8e`. El propietario acreditó ambas CI 13/13 (#166 y #167), el despliegue en SG-2027 el 10/12/2026 a las 14:12, release `1796922734-gzhnhh`, build con salida 0 y smoke CRM 5/5. Informó 90 % de satisfacción UX en Xiaomi 11 con observaciones. R4-24 y las regresiones funcionales siguen pendientes de aceptación física. [Informe](iterations/2026-12-pwa-6c-ux.md).
 
-R4.3 está integrada en `9a052a15d470190e905a066e58616bc81b126abd`, desplegada en SG-2027 el 11/12/2026 (release `1796971407-bqia1s`) y aceptada por el propietario. Las CI #168 y #169 aprobaron 13/13. El propietario acreditó smoke del CRM 5/5 y aprobó R4-25 en Xiaomi 11. R4.4 (R4-37 a R4-41) queda como candidata local para revisión independiente. PWA-6C continúa abierta. [Informe](iterations/2026-12-pwa-6c-ux.md).
+R4.3 está integrada en `9a052a15d470190e905a066e58616bc81b126abd`, desplegada en SG-2027 el 11/12/2026 (release `1796971407-bqia1s`) y aceptada por el propietario. Las CI #168 y #169 aprobaron 13/13. El propietario acreditó smoke del CRM 5/5 y aprobó R4-25 en Xiaomi 11. [Informe](iterations/2026-12-pwa-6c-ux.md).
 
 PWA-6C.2-R1 y PWA-6C.3-R1 están integradas. La CI integrada #157 aprobó 13/13 en 38a14bf. PWA-6C-UX-R2 se integró en `c7c7f9fce7eef145d2d36dbf11c198bc8d8f53e1` y el propietario acreditó su despliegue en SG-2027 el 09/12/2026. La validación funcional resultó favorable con observaciones de UX. El cierre productivo previo acreditó la aplicación y el registro de las migraciones 028–031. PWA-6D y PWA-7 siguen pendientes en el orden previsto. [PWA-6C-UX](iterations/2026-12-pwa-6c-ux.md).
 

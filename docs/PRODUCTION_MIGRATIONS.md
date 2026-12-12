@@ -1,8 +1,16 @@
 # OBERON-SYSTEM — Migraciones productivas
 
-## Orden de liberación educativa
+## 032 · Notificaciones del piloto cerrado
 
-Acreditar 027 en el destino y revisar el diario. Aplicar y verificar 028, 029, 030 y 031 en ese orden, con autorización independiente, respaldo recuperable y corte de escrituras. Desplegar el código compatible sólo tras verificar el esquema. La configuración privada de Drive, el destino de respaldo y las banderas educativas se habilitan en sus etapas autorizadas. El CLI mensual queda preparado para el programador existente. Cada DDL tiene verificación de baseline y de esquema parcial.
+Candidata local aditiva, ensayada en MySQL sintético. Sin autorización productiva. Requiere 031 registrada y ausencia de objetos parciales. El cambio incorpora cinco tablas exclusivas del piloto, una fila de control y cuatro triggers de revocación. No crea ni modifica inscripciones, identidades o períodos. No habilitar el piloto durante la migración.
+
+Antes de una futura aplicación autorizada, acreditar destino, exclusividad, respaldo general restaurable, compatibilidad de triggers, permisos y registro 028–031. Revisar el archivo exacto, aplicar con escrituras detenidas y verificar tablas, índices, cascadas, triggers y una fila de control sin exhibir su valor. Confirmar el registro individual de 032. Si hay DDL parcial o diario incierto, mantener el corte y reconciliar antes de reanudar. No repetir a ciegas. Un rollback de código debe conservar los objetos y dejar el piloto apagado.
+
+## Orden histórico de liberación educativa
+
+El cierre productivo acreditó aplicación y registro de 028, 029, 030 y 031 en SG-2027. Los procedimientos siguientes documentan el orden previo, sin autorizar repetición ni modificar el DDL aplicado.
+
+Se estableció acreditar 027 en el destino, revisar el diario y verificar 028, 029, 030 y 031 en ese orden, con autorización independiente, respaldo recuperable y corte de escrituras. Desplegar el código compatible sólo tras verificar el esquema. La configuración privada de Drive, el destino de respaldo y las banderas educativas se habilitan en sus etapas autorizadas. El CLI mensual queda preparado para el programador existente. Cada DDL tiene verificación de baseline y de esquema parcial.
 
 ## 031 · Registro mensual del respaldo educativo
 
@@ -14,7 +22,7 @@ Aditiva. Requiere 029 registrada y ausencia de `learning_drive_folders` y `learn
 
 ## 029 · Intenciones educativas de PWA-6C.3-R1
 
-Aditiva, ensayada sólo en MySQL descartable. Pendiente de autorización y aplicación manual por el propietario. Mantener el corte de escrituras educativas, drenar solicitudes y retirar todos los escritores anteriores antes de admitir tráfico v2.
+Aditiva, aplicada y registrada. Procedimiento histórico. Mantener el corte de escrituras educativas, drenar solicitudes y retirar todos los escritores anteriores antes de admitir tráfico v2.
 
 1. Acreditar destino, respaldo recuperable, exclusividad, 028 registrada y esquema íntegro, incluidas claves y collations de identity_users y learning_operations. Verificar ausencia de 029 en schema_migrations y de learning_intents. Ante discrepancia detenerse.
 2. Aplicar exclusivamente el DDL revisado de server/migrations/029.sql según el procedimiento manual. Contrastar SHOW CREATE TABLE, InnoDB, PK por UUID, tres FK, unicidad del recibo, tres CHECK, fechas, estado inicial y tabla vacía antes del tráfico. Verificar registro único de 029.sql y conservar evidencia.
@@ -22,7 +30,7 @@ Aditiva, ensayada sólo en MySQL descartable. Pendiente de autorización y aplic
 
 ## Antecedentes
 
-028 corresponde a PWA-6C.1 y está implementada y ensayada exclusivamente en MySQL descartable. Agrega cuatro tablas educativas, FK de publicación y dos triggers de inmutabilidad. Requiere 027 registrada y ausencia de esquema parcial. Su aplicación productiva queda pendiente de revisión y autorización. [Diseño y recuperación de DDL parcial](iterations/2026-12-pwa-6c1-educational-foundation.md#persistencia-e-invariantes).
+028 corresponde a PWA-6C.1 y quedó aplicada y registrada. Agrega cuatro tablas educativas, FK de publicación y dos triggers de inmutabilidad. Requiere 027 registrada y ausencia de esquema parcial. [Diseño y recuperación de DDL parcial](iterations/2026-12-pwa-6c1-educational-foundation.md#persistencia-e-invariantes).
 
 La 026 de PWA-6A se probó exclusivamente en laboratorios descartables. El propietario acreditó su aplicación y registro en SG-2027 antes del despliegue de PWA-6B.2. [Informe local](iterations/2026-12-pwa-6a-facilitator-auth.md)
 

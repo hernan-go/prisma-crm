@@ -82,6 +82,8 @@ const portalActions = new Set([
   'me',
   'workspace',
   'agenda',
+  'notifications',
+  'inbox',
   'classlist',
   'classdetail',
   'classcreate',

@@ -30,7 +30,7 @@ Contrato funcional aprobado por el propietario el 04/12/2026. Implementación pe
 ### Experiencia V2 y datos
 
 - Referencia del propietario: `PRISMA_FACILITADORES_V2_DEMO.html`, V2 del 24/11/2026. Preservar estética, paleta clara, estructura, navegación y componentes. Usar el prototipo como referencia visual. La autenticación y la persistencia se construyen con los contratos reales.
-- Inicio común de facilitadores y Super Admin. Navegación inferior móvil: Inicio, Clases, Materiales y Cuenta. Menú hamburguesa arriba a la derecha, después del avatar. Panel desplegable desde la derecha y menú contextual según actividad y capacidades. Aprovechar la barra lateral en escritorio.
+- Navegación aprobada para 6D: Inicio, Clases, Notificaciones y Cuenta. Incorporar la campana cuando sea funcional. R4.4 retiró el destino Materiales y conservó los adjuntos. El menú superior exige autoridad efectiva de propietario y queda fuera de la delegación.
 - Agenda, grupos, horarios, nombres y participantes provienen del CRM. Distinguir confirmación anticipada de asistencia efectiva. WhatsApp para contacto individual. Avatar de dimensiones fijas con recorte y fallback de iniciales.
 - Tema claro V2 predeterminado, oscuro opcional mediante tokens compartidos. Selector en Cuenta y preferencia persistida. Validar contraste, teclado, foco, adaptación a pantallas y accesibilidad.
 
@@ -54,8 +54,12 @@ Contrato funcional aprobado por el propietario el 04/12/2026. Implementación pe
 
 ### Comunicaciones
 
-- Comunicados manuales a uno, varios o todos los grupos autorizados. Título, mensaje, borrador y vista previa del alcance. El backend autoriza cada grupo y determina y deduplica destinatarios. Registrar historial y auditoría. Permitir rectificaciones vinculadas al original y emisión mediante control delegado. Preservar íntegros los comunicados emitidos. Un comunicado no cambia el estado de la clase.
-- WhatsApp cubre el contacto individual. Quedan fuera chat interno, mensajería individual y envíos reales durante PWA-6. En PWA-7 quedan recepción, bandeja, confirmaciones, Web Push y recordatorios automáticos. La [issue #14](https://github.com/hernan-go/prisma-crm/issues/14) conserva los criterios de horarios, reintentos, privacidad y estado de entrega, y sigue abierta hasta implementar, probar y aceptar sus requisitos.
+- Una actividad y uno, varios o todos sus grupos autorizados. Título de hasta 50 grafemas y mensaje de hasta 300 en texto plano con emojis. Redacción temporal en memoria, guarda de salida, vista previa y emisión inmediata. Mostrar «Inclusión Digital» sin «+50», preservando la identidad institucional.
+- El servidor verifica identidad, delegación y cada turno. Deduplica por persona y conserva la audiencia original. La habilitación posterior admite consultas vigentes. Las altas nuevas no reciben históricos y la baja definitiva retira acceso. La primera apertura autenticada alimenta el seguimiento individual y el resumen. El comunicado no modifica una clase.
+- Al emitir el undécimo se elimina el más antiguo por perfil efectivo entre todas sus actividades, incluidas delegaciones, junto con bandeja, aperturas y despachos dependientes. Máximo 90 días. Auditoría técnica sin contenido durante 180 días. Respaldo general MySQL previa verificación, sin copia específica en Drive.
+- Se excluyen borradores persistentes, editor enriquecido, adjuntos en comunicados, rectificaciones, versiones, programación manual, papelera, buscadores, chat, mensajería individual y toda función financiera en el portal de facilitadores. WhatsApp sigue siendo externo.
+- 6D.1 cubre backend y persistencia. 6D.2 incorpora la interfaz y el acceso participante mínimo. 6D.3 prevé Web Push voluntario con actividad y aviso genérico sin título ni mensaje. El piloto cerrado requiere verificación operativa y autorización específica antes de cualquier recepción física. No habilita envíos generales.
+- PWA-7 generaliza recepción y cubre confirmación anticipada («Sí, voy», «No voy», «Decido luego»), edición hasta el inicio, avisos a 24 h y a 2 h solo sin respuesta, suspensión, reprogramación y altas tardías. La asistencia efectiva es independiente. La [issue #14](https://github.com/hernan-go/prisma-crm/issues/14) sigue abierta hasta aceptación integral.
 
 ## Orden de entrega
 
@@ -106,7 +110,7 @@ La conciliación y regularización de ramas y worktrees es una condición prepar
 
 - En PWA-6A, resolver mediante inspección de la arquitectura vigente y pruebas focalizadas el mecanismo inicial de confianza de la CLI, su supervisión, la evidencia aceptada, la validación del UUID y el medio independiente de recuperación. Definir RP ID y orígenes por entorno, vigencia y transporte de los desafíos, emisión y revocación de sesiones y contexto individual en CRM, y el procedimiento concreto de recuperación. Mantener el piloto separado.
 - Confirmar reglas de entrega inicial y restablecimiento, cambios y colisiones de correo y sesiones personales simultáneas.
-- Definir si la desvinculación operativa abarca una actividad o todo el perfil, quién puede delegar cada actividad y qué proyección mínima de datos personales requiere agenda y WhatsApp. En PWA-6B, validar la estética en dispositivos objetivo. En PWA-6D y PWA-7, fijar el flujo de asistencia y confirmación anticipada cubierto por la issue #14.
+- Las decisiones posteriores de 6A–6D prevalecen sobre esta preparación histórica. Ver [Comunicaciones](#comunicaciones).
 
 ### Criterios de aceptación y pruebas focalizadas
 

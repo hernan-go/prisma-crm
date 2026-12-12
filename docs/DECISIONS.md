@@ -14,7 +14,9 @@ PWA-6A conserva Google individual para participantes. La administración de Acce
 
 ## PWA-6.0 — contrato de facilitadores (04/12/2026)
 
-El propietario aprobó el [contrato funcional de PWA-6](iterations/2026-12-pwa-6-facilitators.md). El [registro de continuidad](iterations/2026-12-pwa-6-facilitators.md#continuidad-y-decisiones-reemplazadas) identifica las cláusulas históricas reemplazadas, incluido el cambio obligatorio de contraseña de PWA-011. QG-036 sigue vigente. PWA-6A está integrada y el portal permanece deshabilitado.
+El propietario aprobó el [contrato funcional de PWA-6](iterations/2026-12-pwa-6-facilitators.md). El [registro de continuidad](iterations/2026-12-pwa-6-facilitators.md#continuidad-y-decisiones-reemplazadas) identifica las cláusulas históricas reemplazadas, incluido el cambio obligatorio de contraseña de PWA-011. QG-036 sigue vigente. PWA-6A está integrada.
+
+**12/12/2026 · PWA-6D.0 aprobada.** El [contrato de comunicaciones](iterations/2026-12-pwa-6-facilitators.md#comunicaciones) sustituye los borradores persistentes, las rectificaciones y la conservación indefinida por redacción en memoria y eliminación efectiva D10/90 días. La única excepción al diferimiento de recepción es el piloto cerrado sujeto a autorización. Se excluye definitivamente toda funcionalidad financiera de la PWA de facilitadores, incluidas consultas, API, navegación y datos económicos. El CRM conserva sus funciones propias.
 
 ## QG-036 — CRM y portal PWA (03/12/2026)
 

@@ -1,6 +1,6 @@
 # OBERON-SYSTEM
 
-PWA-6C.3-R1 está integrada. El candidato local PWA-6C-UX agrega edición Mobile First, PDF privados en Workspace y respaldo educativo. [Alcance y operación](docs/iterations/2026-12-pwa-6c-ux.md).
+PWA-6C está integrada, desplegada y aceptada con [R4.4](docs/iterations/2026-12-pwa-6c-ux.md). [PWA-6D.1](docs/iterations/2026-12-pwa-6-facilitators.md#comunicaciones) incorpora localmente el backend de Notificaciones. El piloto está deshabilitado por defecto y requiere autorización independiente.
 
 PWA-6B.3 F2/F3 está integrada y desplegada en `c6c4c1a24fafd54188f99874e811e4afc640126b`. El CRM conserva `oberon.com.ar` y el portal común usa `app.oberon.com.ar`. El propietario acreditó coexistencia Android, passkey existente, agenda, navegación y WhatsApp. Pendientes físicos: reanudación personal, iOS y actualización natural del icono. [Estado PWA-6B](docs/iterations/2026-12-pwa-6b3-f2.md).
 

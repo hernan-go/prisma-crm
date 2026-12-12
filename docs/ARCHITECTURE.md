@@ -26,6 +26,18 @@ OBERON-SYSTEM es el nombre vigente del producto. PRISMA identifica a la instituc
 
 ## Portal de facilitadores — PWA-6
 
+### Notificaciones · PWA-6D.1 local
+
+`POST /api/facilitators/notifications` admite preview, issue e history por actividad. El portal comprueba origen, pestaña, sesión y autoridad efectiva. La confirmación HMAC de cinco minutos vincula operación, piloto, actores, delegación, contenido, turnos y audiencia. El bloqueo institucional de withActivity serializa D10 y la emisión. El evento independiente conserva el recibo después del borrado. `POST /api/facilitators/inbox` admite list y open solo con sesión portal de participante y vínculo individual habilitado. 6D.1 no aprovisiona esas sesiones.
+
+`NOTIFICATION_PILOT` vacío deshabilita el circuito. Solo el operador configura JSON privado con pilot (UUID exclusivo), actors (UUID autorizados), effective (UUID), activities (pares activity y groups con IDs de turnos) y recipients (pares person y user con ID y UUID o user nulo hasta habilitar expresamente la identidad). Usar exclusivamente identidades y grupos aislados de prueba. La pantalla nunca configura el alcance. Cada piloto debe usar un UUID nuevo, sin reutilizar datos sintéticos.
+
+La bandeja usa la audiencia persistida. Los permisos se vinculan a la incorporación y los turnos originales. Una edición conserva las filas de turnos que continúan. Las bajas eliminan permisos por cascada y las desactivaciones mediante triggers. La copia mensual carece de correspondencia durable entre turnos. Por eso el participante solo accede dentro del mes comercial original. No se infiere continuidad por nombre u horario.
+
+El vencimiento bloquea consultas a los 90 días. Con el piloto configurado, el proceso intenta purgar al iniciar y cada hora desde una hora antes de vencer. Solo elimina eventos notification.pilot.issued cumplidos 180 días. Un proceso detenido no garantiza el plazo físico. Verificar ejecución y respaldo general antes del piloto. Al retirarlo, vaciarlo y usar el valor `purge-only` sin acceso de usuarios para mantener la purga de auditoría hasta completar la retención.
+
+**Restauración o retiro.** Mantener servicio y escritores detenidos. Con destino acreditado y autorización específica ejecutar la operación interna `maintainNotifications('recover')` fuera de HTTP. Descarta todos los comunicados del piloto y rota la clave en una transacción. Verificar ausencia de contenidos y permisos, invalidación de referencias, sesiones y consentimientos antes de reabrir. Ante incertidumbre mantener el bloqueo. No reproducir datos ni despachos. No existe transporte Push en este corte.
+
 QG-036 define el portal común en `/app/`. El [contrato de PWA-6](iterations/2026-12-pwa-6-facilitators.md) define las capacidades por actividad y el control delegado. La [preparación técnica de PWA-6A](iterations/2026-12-pwa-6-facilitators.md#preparación-técnica-de-pwa-6a) describe la convivencia con sesiones CRM y el piloto sellado, y propone el modelo de autorización y auditoría. 6A está integrada. [6B.1](iterations/2026-12-pwa-6b1-portal-infrastructure.md) separa los registros de instalación sobre el mismo origen. Express decide la entrada y conserva las autorizaciones de cada operación. Los workers operan en línea y el documento coordina la recarga con Web Locks. El contraste PWA-3A.4 es histórico. [PWA-6B.2](iterations/2026-12-pwa-6b2-facilitator-ux.md) añade la proyección de agenda por perfil efectivo y una credencial de reanudación personal rotativa, ligada al contexto anterior y con vencimiento absoluto.
 
 ## PWA-3B.3 — ubicación administrativa actual (25/11/2026)

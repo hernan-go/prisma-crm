@@ -45,6 +45,8 @@ import {
 import { sendLearningBackup } from './learning-backup-http.js';
 import { beginLearningPdf, confirmLearningPdf, readLearningPdf } from './learning-materials.js';
 import { learningId, learningRequest } from '../shared/learning.js';
+import { facilitatorNotifications, participantNotifications } from './notifications.js';
+import { portalBrowserCredentials } from './portal-http.js';
 const classActions = [
   'classlist',
   'classdetail',
@@ -290,9 +292,38 @@ export function facilitatorRouter(crmGuard: RequestHandler, crmOrigin?: string) 
         throw denied();
       if (
         delegated &&
-        (proof || !['activity', 'agenda', 'delegate', ...classActions].includes(action))
+        (proof ||
+          !['activity', 'agenda', 'delegate', 'notifications', ...classActions].includes(action))
       )
         throw denied();
+      if (action === 'notifications' || action === 'inbox') {
+        if (crm || req.get('x-oberon-context') || !res.locals.facilitator) throw denied();
+        if (action === 'notifications') {
+          return res.json(
+            await facilitatorNotifications(
+              delegated || proof ? actor : personal,
+              delegated ?? null,
+              proof,
+              req.body,
+            ),
+          );
+        }
+        const credentials = portalBrowserCredentials(req);
+        if (
+          actor ||
+          personal ||
+          proof ||
+          delegated ||
+          credentials.crmTokens.length ||
+          credentials.legacyPresent ||
+          credentials.portalTokens.length !== 1 ||
+          !req.headers.cookie
+            ?.split(';')
+            .some((part) => part.trim().startsWith('__Host-prisma_portal='))
+        )
+          throw denied();
+        return res.json(await participantNotifications(credentials.portalTokens[0], req.body));
+      }
       if (classActions.includes(action)) {
         if (crm || req.get('x-oberon-context')) throw denied();
         const authority = {

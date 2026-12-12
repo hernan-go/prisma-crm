@@ -1,6 +1,6 @@
 # OBERON-SYSTEM — Roadmap
 
-PWA-6C.3-R1 integrada. PWA-6C-UX-R4.3 está integrada, desplegada y aceptada. R4.4 permanece como candidata local para revisión independiente. PWA-6D sigue pendiente del cierre de PWA-6C. Para PWA-7 quedan los controles individuales + y − de tamaño de lectura y la descarga de PDF bajo la autorización del estudiante sobre la versión publicada. [PWA-6C-UX](iterations/2026-12-pwa-6c-ux.md).
+PWA-6C cerrada con [R4.4](iterations/2026-12-pwa-6c-ux.md). Sigue PWA-6D.1 (backend local), 6D.2 (interfaces y acceso mínimo) y 6D.3 (Web Push y piloto cerrado, sujeto a verificación y autorización). Luego PWA-7, incluidos tamaño de lectura y descarga autorizada de PDF publicados. PWA-AUDIO (PWA-020) es obligatoria, diferida e independiente. Después corresponde la revisión consolidada de UX/UI del CRM, incluido UX-006, y N3.
 
 PWA-6B.3 F2/F3 integrada y desplegada. Aceptación Android parcial acreditada. La aceptación excepcional del riesgo de drenaje aplica solo a esta transición de piloto sin usuarios externos. Pendientes de cierre: reanudación personal física, iOS, actualización natural del icono, reversión productiva y compatibilidad con assets históricos. Checkbox de UUID, mejora estética no bloqueante. Las secciones históricas de 6B.2 y la secuencia A4 no reflejan el estado vigente de 6B.3. [Evidencia y pendientes](iterations/2026-12-pwa-6b3-f2.md)
 
@@ -12,7 +12,7 @@ R1/R2 integradas y desplegadas en SG-2027 con el portal cerrado. F1 corregido y 
 
 A3 desplegada y [A4](iterations/2026-12-a4-pwa-readiness.md) integrada. Está aprobado el [contrato de PWA-6](iterations/2026-12-pwa-6-facilitators.md), con entregas A–D y PWA-7 después. [PWA-6A](iterations/2026-12-pwa-6a-facilitator-auth.md) está integrada con CI #140 aprobada 12/12. [PWA-6B.1-R1](iterations/2026-12-pwa-6b1-portal-infrastructure.md#r1--exclusi%C3%B3n-mutua-durante-actualizaciones-05122026) está integrada con ambas CI aprobadas. [PWA-6B.2](iterations/2026-12-pwa-6b2-facilitator-ux.md) está desplegada con experiencia V2 y continuidad personal al reabrir, con activación pendiente. Las decisiones pendientes de A3 se agrupan en su [cierre](iterations/2026-12-a3-financial-hardening.md).
 
-La [issue #14](https://github.com/hernan-go/prisma-crm/issues/14) sigue abierta. PWA-6D cubre los comunicados de facilitadores y PWA-7 completa los flujos de participantes.
+La [issue #14](https://github.com/hernan-go/prisma-crm/issues/14) continúa abierta hasta implementar, probar y aceptar ambos flujos. [Distribución 6D/7](iterations/2026-12-pwa-6-facilitators.md#comunicaciones).
 
 ## Selección inicial del período
 
