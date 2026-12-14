@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import { ParticipantInbox } from './ParticipantInbox';
+import { readParticipantTheme, writeParticipantTheme } from './facilitator-theme';
+import './v2-theme.css';
 import type { PortalState } from './contracts';
 const notices = {
   expired: [
@@ -47,6 +50,18 @@ export function PortalView({
   notice?: string;
   participant?: boolean;
 }) {
+  const [theme, setTheme] = useState(() => (participant ? readParticipantTheme() : undefined));
+  const [themeWarning, setThemeWarning] = useState(false);
+  function toggleTheme() {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    try {
+      writeParticipantTheme(next);
+      setThemeWarning(false);
+    } catch {
+      setThemeWarning(true);
+    }
+  }
   const authenticated = state.kind === 'authenticated';
   const anonymous = state.kind === 'anonymous';
   const loading = state.kind === 'loading';
@@ -55,7 +70,10 @@ export function PortalView({
       ? notices[state.kind as keyof typeof notices]
       : undefined;
   return (
-    <div className={participant ? 'portal-shell portal-participant' : 'portal-shell'}>
+    <div
+      className={participant ? 'portal-shell portal-participant' : 'portal-shell'}
+      data-theme={theme}
+    >
       <header className="portal-header">
         <a
           href={participant ? '/app/participantes' : '/app/'}
@@ -64,6 +82,16 @@ export function PortalView({
         >
           PRISMA<span>Espacio de encuentro y aprendizaje</span>
         </a>
+        {participant && (
+          <button
+            type="button"
+            className="portal-secondary"
+            aria-pressed={theme === 'dark'}
+            onClick={toggleTheme}
+          >
+            Tema oscuro
+          </button>
+        )}
       </header>
       <main id="contenido" className="portal-main" aria-busy={busy || loading}>
         <section className="portal-card" aria-labelledby="portal-title">
@@ -130,7 +158,7 @@ export function PortalView({
             )}
             {!loading && !anonymous && (
               <button
-                className={authenticated ? 'portal-primary' : 'portal-secondary'}
+                className={authenticated && !participant ? 'portal-primary' : 'portal-secondary'}
                 disabled={busy}
                 onClick={onLogout}
               >
@@ -138,6 +166,9 @@ export function PortalView({
               </button>
             )}
           </div>
+          {themeWarning && (
+            <p role="status">El navegador no pudo guardar la preferencia de tema.</p>
+          )}
           {busy && <p role="status">Un momento, estamos procesando tu solicitud…</p>}
           <p className="portal-help">
             ¿Necesitás ayuda con tu acceso? Consultá con el equipo de PRISMA.

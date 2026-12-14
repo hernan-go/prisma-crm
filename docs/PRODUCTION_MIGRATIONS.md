@@ -2,7 +2,7 @@
 
 ## 034 · Web Push del piloto cerrado
 
-Candidata local. 032 y 033 integradas, las tres pendientes de autorización y aplicación productiva independiente. 032 no contiene suscripciones ni entregas y 033 protege la identidad. 034 agrega persistencia y revocaciones independientes de la vida de la sesión.
+032–034 aplicadas y registradas en producción durante el cierre acreditado de PWA-6D.3. Los pasos siguientes conservan el procedimiento utilizado como antecedente. 032 no contiene suscripciones ni entregas y 033 protege la identidad. 034 agrega persistencia y revocaciones independientes de la vida de la sesión.
 
 1. Antes de cualquier cambio acreditar destino, versión MySQL, respaldo general íntegro y ensayo de restauración aislado. Detener escritores, cron y despachos. Mantener NOTIFICATION_PUSH y NOTIFICATION_PILOT vacíos. Aplicar por separado 032, 033 y 034 en ese orden, con el artefacto aprobado y postflight individual. Verificar registros, InnoDB, tipos de referencias, ausencia de objetos parciales y coexistencia de triggers. Confirmar permisos CREATE, REFERENCES, TRIGGER, SELECT, INSERT del registro, visibilidad de metadatos, permisos del definidor para consultar y borrar, y política de binlog de SiteGround.
 2. 034 contiene dos CREATE TABLE y doce CREATE TRIGGER de una sentencia. El migrador separa por punto y coma y registra al final. Comparar tablas, índices, FK, cascadas, CHECK y los doce cuerpos, eventos y definidores con el archivo revisado mediante SHOW CREATE. Comprobar tablas vacías y registro único. La detección automática de presencia y columnas no prueba la equivalencia completa.
@@ -11,7 +11,7 @@ Candidata local. 032 y 033 integradas, las tres pendientes de autorización y ap
 
 ## 033 · Identidad del participante piloto
 
-Integrada, ensayada en MySQL sintético. Sin autorización productiva.
+Aplicada y registrada en producción. El procedimiento siguiente es histórico.
 
 - Preflight. Acreditar destino, exclusividad, respaldo general restaurable, 032 registrada, tablas InnoDB y fila única de estado id=1. Detener escrituras y mantener el piloto apagado. Verificar ausencia de registro 033, ambas columnas y los cuatro triggers de 033. En SiteGround confirmar ALTER, CREATE e INSERT para ALTER TABLE, SELECT, INSERT del registro, visibilidad de metadatos y TRIGGER sobre education_person_links. Verificar permisos efectivos del definidor para TRIGGER, SELECT y UPDATE sobre los objetos correspondientes, coexistencia de triggers y restricciones del binlog con el proveedor. Si falta un permiso, detenerse.
 - Aplicación. Seis sentencias simples separadas por punto y coma, sin DELIMITER. Cada DDL puede confirmar por separado. El migrador exige cero objetos antes o seis si ya está registrada, y comprueba cuatro triggers AFTER antes de registrar.
@@ -20,9 +20,9 @@ Integrada, ensayada en MySQL sintético. Sin autorización productiva.
 
 ## 032 · Notificaciones del piloto cerrado
 
-Integrada en Git, aditiva, ensayada en MySQL sintético. Sin autorización productiva. Requiere 031 registrada y ausencia de objetos parciales. El cambio incorpora cinco tablas exclusivas del piloto, una fila de control y cuatro triggers de revocación. No crea ni modifica inscripciones, identidades o períodos. No habilitar el piloto durante la migración.
+Aplicada y registrada en producción. Migración aditiva. El procedimiento siguiente es histórico. Requiere 031 registrada y ausencia de objetos parciales. El cambio incorpora cinco tablas exclusivas del piloto, una fila de control y cuatro triggers de revocación. No crea ni modifica inscripciones, identidades o períodos. No habilitar el piloto durante la migración.
 
-Antes de una futura aplicación autorizada, acreditar destino, exclusividad, respaldo general restaurable, compatibilidad de triggers, permisos y registro 028–031. Revisar el archivo exacto, aplicar con escrituras detenidas y verificar tablas, índices, cascadas, triggers y una fila de control sin exhibir su valor. Confirmar el registro individual de 032. Si hay DDL parcial o diario incierto, mantener el corte y reconciliar antes de reanudar. No repetir a ciegas. Un rollback de código debe conservar los objetos y dejar el piloto apagado.
+El procedimiento acreditado exigía destino, exclusividad, respaldo general restaurable, compatibilidad de triggers, permisos y registro 028–031. Revisar el archivo exacto, aplicar con escrituras detenidas y verificar tablas, índices, cascadas, triggers y una fila de control sin exhibir su valor. Confirmar el registro individual de 032. Si hay DDL parcial o diario incierto, mantener el corte y reconciliar antes de reanudar. No repetir a ciegas. Un rollback de código debe conservar los objetos y dejar el piloto apagado.
 
 ## Orden histórico de liberación educativa
 

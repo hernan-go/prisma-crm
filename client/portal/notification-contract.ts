@@ -70,6 +70,12 @@ export const noticeDate = (at: number) =>
   }).format(at);
 export const activityLabel = (name: string) => name.replace(/(Inclusión Digital)\s*\+50/giu, '$1');
 
+export const recipientCount = (count: number) =>
+  `${count} ${count === 1 ? 'destinatario único' : 'destinatarios únicos'}`;
+
+export const openingCount = (count: number) =>
+  `${count} ${count === 1 ? 'apertura única' : 'aperturas únicas'}`;
+
 type Scope = z.infer<typeof scope>;
 export const groupSchedule = ({ day, start, end }: Scope['groups'][number]) =>
   `${days[day]} ${start.slice(0, 5)} a ${end.slice(0, 5)} h`;

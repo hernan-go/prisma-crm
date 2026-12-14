@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
@@ -22,7 +23,12 @@ it('displays only activity and the fixed body and opens the authenticated inbox 
     data: { json: () => ({ ...payload, title: 'secreto', body: 'privado' }) },
     waitUntil,
   });
-  expect(showNotification).toHaveBeenCalledWith('Yoga', { body: 'Tenés un nuevo comunicado.' });
+  const badge = await readFile('public/branding/notification-badge.svg');
+  const digest = createHash('sha256').update(badge).digest('hex');
+  expect(showNotification).toHaveBeenCalledWith('Yoga', {
+    body: 'Tenés un nuevo comunicado.',
+    badge: `https://app.example.test/branding/notification-badge.svg?v=${digest}`,
+  });
   handlers.get('notificationclick')!({
     notification: { close: vi.fn(), data: { url: 'https://example.test' } },
     waitUntil,

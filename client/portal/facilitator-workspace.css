@@ -1,22 +1,6 @@
+@import './v2-theme.css';
+
 .fac-workspace {
-  color-scheme: light;
-  --chalk: #f2f1ee;
-  --bar: #f9f9f6;
-  --paper: #ffffff;
-  --welcome-end: #faf6ff;
-  --ink: #333d42;
-  --muted: #54636b;
-  --border: #e4e5e2;
-  --accent: #e9e0f3;
-  --purple: #514262;
-  --day: #786085;
-  --day-ink: white;
-  --pill: #e6c9ef;
-  --avatar: #d9c8ea;
-  --sage: #e7f5e9;
-  --cream: #fffefa;
-  --focus: #624f9f;
-  --shadow: 0 9px 24px #3135380e, 0 2px 7px #31353809;
   display: grid;
   grid-template-columns: 244px minmax(0, 1fr);
   min-block-size: 100dvh;
@@ -24,27 +8,6 @@
   color: var(--ink);
   font-family: system-ui, sans-serif;
   line-height: 1.5;
-}
-
-.fac-workspace[data-theme='dark'] {
-  color-scheme: dark;
-  --chalk: #22272a;
-  --bar: #292f33;
-  --paper: #30373b;
-  --welcome-end: #3a3447;
-  --ink: #f1f1ec;
-  --muted: #c8d1d5;
-  --border: #657178;
-  --accent: #48405f;
-  --purple: #eee3ff;
-  --day: #d9c8ea;
-  --day-ink: #33283c;
-  --pill: #594260;
-  --avatar: #594869;
-  --sage: #315643;
-  --cream: var(--paper);
-  --focus: #d7c8ff;
-  --shadow: 0 9px 24px #08070830;
 }
 
 .fac-workspace :is(button, input, select) {

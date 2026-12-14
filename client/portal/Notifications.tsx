@@ -10,7 +10,9 @@ import {
   history,
   noticeDate,
   noticeText,
+  openingCount,
   preview,
+  recipientCount,
   scope,
 } from './notification-contract';
 import { protectTransition } from './updates';
@@ -55,6 +57,11 @@ export function Notifications({
   const [notice, setNotice] = useState('');
   const [revision, refresh] = useState(0);
   const lock = useRef(false);
+  const previewButton = useRef<HTMLButtonElement>(null);
+  const activitySelect = useRef<HTMLSelectElement>(null);
+  const historyButton = useRef<HTMLButtonElement>(null);
+  const composeButton = useRef<HTMLButtonElement>(null);
+  const historyOrigin = useRef<HTMLButtonElement>(null);
   const live = useRef(false);
   const confirm = useLearningConfirmation();
   const dirty = Boolean(title || message || groups.length || ready);
@@ -313,6 +320,7 @@ export function Notifications({
     <section className="notice-panel">
       <nav aria-label="Secciones de Notificaciones" className="notice-actions">
         <button
+          ref={composeButton}
           type="button"
           aria-pressed={view === 'new'}
           onClick={() => {
@@ -325,6 +333,7 @@ export function Notifications({
           Nuevo comunicado
         </button>
         <button
+          ref={historyButton}
           type="button"
           aria-pressed={view === 'history'}
           onClick={() => {
@@ -337,9 +346,14 @@ export function Notifications({
             }
           }}
         >
-          Últimos comunicados
+          Historial
         </button>
       </nav>
+      {view === 'history' && (
+        <p className="notice-history-scope">
+          Últimos comunicados de todas tus actividades autorizadas.
+        </p>
+      )}
       {blocked && <p role="status">Operaciones pausadas mientras se verifica tu acceso.</p>}
       {loadError && (
         <p role="alert">
@@ -372,8 +386,9 @@ export function Notifications({
           <fieldset disabled={pending || blocked || validating || Boolean(ready)}>
             <legend>Redactar comunicado</legend>
             <label>
-              Actividad
+              Actividad destinataria
               <select
+                ref={activitySelect}
                 value={selectedId ?? ''}
                 onChange={(e) => {
                   setSelected(e.target.value ? Number(e.target.value) : undefined);
@@ -395,11 +410,16 @@ export function Notifications({
                   <input
                     type="checkbox"
                     checked={groups.length === selected.groups.length}
+                    ref={(input) => {
+                      if (input)
+                        input.indeterminate =
+                          groups.length > 0 && groups.length < selected.groups.length;
+                    }}
                     onChange={(e) =>
                       setGroups(e.target.checked ? selected.groups.map((g) => g.id) : [])
                     }
                   />{' '}
-                  Todos los grupos
+                  Todos los grupos disponibles de esta actividad
                 </label>
                 {selected.groups.map((g) => (
                   <label key={g.id} className="notice-check">
@@ -443,6 +463,7 @@ export function Notifications({
               {messageInfo.bytes > 8192 ? ' · El texto supera el límite técnico.' : ''}
             </small>
             <button
+              ref={previewButton}
               type="submit"
               disabled={!groups.length || !titleInfo.valid || !messageInfo.valid}
             >
@@ -458,13 +479,21 @@ export function Notifications({
             <ul className="notice-list">
               {records.map((row) => (
                 <li key={row.operation}>
-                  <button onClick={() => setOpened(row)}>
+                  <button
+                    onClick={(event) => {
+                      historyOrigin.current = event.currentTarget;
+                      setOpened(row);
+                    }}
+                  >
                     <strong>{row.title}</strong>
-                    <span>
-                      {activityLabel(row.activityName)} · {noticeDate(row.issued)}
+                    <span className="notice-meta">
+                      <span>{activityLabel(row.activityName)}</span>
+                      <time dateTime={new Date(row.issued).toISOString()}>
+                        {noticeDate(row.issued)}
+                      </time>
                     </span>
-                    <span>
-                      {row.opened} de {row.count} aperturas
+                    <span className="notice-counts">
+                      {openingCount(row.opened)} · {recipientCount(row.count)}
                     </span>
                   </button>
                 </li>
@@ -480,12 +509,17 @@ export function Notifications({
         <KnowledgeDialog
           title="Vista previa"
           className="learning-confirm notice-dialog"
+          returnFocus={() =>
+            [previewButton.current, activitySelect.current, composeButton.current].find(
+              (element) => element?.isConnected && !element.matches(':disabled'),
+            ) ?? null
+          }
           close={() => {
             if (!lock.current && !uncertain) setReady(undefined);
           }}
         >
           <p>
-            {activityLabel(ready.result.activityName)} · {ready.result.count} destinatarios únicos
+            {activityLabel(ready.result.activityName)} · {recipientCount(ready.result.count)}
           </p>
           <h3>{ready.result.title}</h3>
           <p className="notice-message">{ready.result.message}</p>
@@ -519,6 +553,9 @@ export function Notifications({
         <KnowledgeDialog
           title={opened.title}
           className="learning-confirm notice-dialog"
+          returnFocus={() =>
+            historyOrigin.current?.isConnected ? historyOrigin.current : historyButton.current
+          }
           close={() => setOpened(undefined)}
         >
           <p>
@@ -527,7 +564,8 @@ export function Notifications({
           <p className="notice-message">{opened.message}</p>
           <h3>Destinatarios</h3>
           <p>
-            {opened.opened} de {opened.count} aperturas. La apertura no confirma lectura.
+            {openingCount(opened.opened)} · {recipientCount(opened.count)}. La apertura no confirma
+            lectura.
           </p>
           <ul>
             {opened.recipients.map((r) => (

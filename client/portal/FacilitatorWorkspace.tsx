@@ -241,7 +241,7 @@ export function FacilitatorWorkspace({
           </div>
           <img className="fac-mobile-mark" src={logo} alt="PRISMA" width={32} height={32} />
           <div className="fac-topbar-controls">
-            {selected && (
+            {selected && page !== 'Notificaciones' && (
               <label>
                 <span className="fac-kicker">Actividad</span>
                 <select

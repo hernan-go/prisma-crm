@@ -218,6 +218,7 @@ export function hostBoundary(
       [
         '/branding/portal-icon-192.png',
         '/branding/portal-icon-512.png',
+        '/branding/notification-badge.svg',
         '/branding/logo_prisma.svg',
       ].includes(path)
     )

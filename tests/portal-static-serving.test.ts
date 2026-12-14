@@ -64,6 +64,10 @@ beforeAll(async () => {
     'public/branding/portal-icon-192.png',
     join(client, 'branding', 'portal-icon-192.png'),
   );
+  await copyFile(
+    'public/branding/notification-badge.svg',
+    join(client, 'branding', 'notification-badge.svg'),
+  );
   await mkdir(publicApp, { recursive: true });
   await mkdir(join(client, 'app'), { recursive: true });
   await Promise.all([
@@ -192,6 +196,11 @@ it('keeps CRM and the portal terminal even under a hidden deployment root', asyn
     .expect(200)
     .expect('Content-Type', 'image/png');
   await http.get('/branding/icon-192.png').set('Host', portalHost).expect(404);
+  await http
+    .get('/branding/notification-badge.svg?v=diagnostic')
+    .set('Host', portalHost)
+    .expect(200)
+    .expect('Content-Type', /image\/svg\+xml/);
   await http.post('/app/').set('Host', crm).expect(405);
   await http
     .get('/app/sw.js')

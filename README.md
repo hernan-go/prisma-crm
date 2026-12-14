@@ -1,6 +1,6 @@
 # OBERON-SYSTEM
 
-PWA-6C está integrada, desplegada y aceptada con [R4.4](docs/iterations/2026-12-pwa-6c-ux.md). [PWA-6D.1](docs/iterations/2026-12-pwa-6-facilitators.md#comunicaciones) integró el backend de Notificaciones. 6D.2-A y 6D.2-B integradas incorporan identidad participante Google OIDC e interfaces. [6D.3 local](docs/ARCHITECTURE.md#web-push-del-piloto) agrega Web Push voluntario. Migraciones 032–034 pendientes en producción. El piloto está deshabilitado por defecto y requiere autorización independiente.
+PWA-6C está integrada, desplegada y aceptada con [R4.4](docs/iterations/2026-12-pwa-6c-ux.md). [PWA-6D.1](docs/iterations/2026-12-pwa-6-facilitators.md#comunicaciones) integró el backend de Notificaciones. 6D.2-A y 6D.2-B integradas incorporan identidad participante Google OIDC e interfaces. [PWA-6D.3](docs/ARCHITECTURE.md#web-push-del-piloto) está desplegada con Web Push voluntario en un piloto cerrado y migraciones 032–034 registradas. Las admisiones generales siguen cerradas. PWA-6D-UX está implementada en la candidata local y pendiente de revisión e integración.
 
 PWA-6B.3 F2/F3 está integrada y desplegada en `c6c4c1a24fafd54188f99874e811e4afc640126b`. El CRM conserva `oberon.com.ar` y el portal común usa `app.oberon.com.ar`. El propietario acreditó coexistencia Android, passkey existente, agenda, navegación y WhatsApp. Pendientes físicos: reanudación personal, iOS y actualización natural del icono. [Estado PWA-6B](docs/iterations/2026-12-pwa-6b3-f2.md).
 

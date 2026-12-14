@@ -3,7 +3,9 @@ import {
   activityLabel,
   groupSchedule,
   noticeText,
+  openingCount,
   reconcileGroups,
+  recipientCount,
   sameScope,
 } from '../client/portal/notification-contract';
 
@@ -47,4 +49,12 @@ it('drops revoked selections and invalidates previews when scope changes', () =>
   expect(reconcileGroups([1], undefined)).toEqual([]);
   expect(sameScope(a, b)).toBe(false);
   expect(sameScope(a, { ...a, groups: [...a.groups].reverse() })).toBe(true);
+});
+it.each([
+  [0, '0 aperturas únicas', '0 destinatarios únicos'],
+  [1, '1 apertura única', '1 destinatario único'],
+  [2, '2 aperturas únicas', '2 destinatarios únicos'],
+])('keeps opening and audience counts distinct for %i', (count, openings, recipients) => {
+  expect(openingCount(count)).toBe(openings);
+  expect(recipientCount(count)).toBe(recipients);
 });

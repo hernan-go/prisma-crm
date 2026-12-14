@@ -1,6 +1,8 @@
 /* global self */
 // Only public, digest-pinned icons can enter this cache. All other requests bypass it.
 const cacheName = 'oberon:portal:icons';
+const badgeDigest = '95361d4d8a12c6a1e02cf73354c3e594688fdc499da6a79e4f6a71a17d3474a7';
+const badgeUrl = self.location.origin + '/branding/notification-badge.svg?v=' + badgeDigest;
 const icons = new Map(
   [
     [
@@ -13,6 +15,7 @@ const icons = new Map(
     ],
   ].map(([path, digest]) => [self.location.origin + path + '?v=' + digest, digest]),
 );
+icons.set(badgeUrl, badgeDigest);
 
 async function icon(url, digest) {
   const cache = await self.caches.open(cacheName);
@@ -25,10 +28,11 @@ async function icon(url, digest) {
     cache: 'no-store',
     integrity: 'sha256-' + self.btoa(String.fromCharCode(...bytes)),
   });
-  if (response.status !== 200 || response.headers.get('content-type') !== 'image/png')
+  const mime = url === badgeUrl ? 'image/svg+xml' : 'image/png';
+  if (response.status !== 200 || response.headers.get('content-type') !== mime)
     return self.Response.error();
   const image = new self.Response(await response.blob(), {
-    headers: { 'Content-Type': 'image/png' },
+    headers: { 'Content-Type': mime },
   });
   await cache.put(url, image.clone());
   return image;
@@ -84,7 +88,10 @@ self.addEventListener('push', (event) => {
   const activity = event.data?.json()?.activity;
   if (typeof activity !== 'string' || !activity.trim()) return;
   event.waitUntil(
-    self.registration.showNotification(activity, { body: 'Tenés un nuevo comunicado.' }),
+    self.registration.showNotification(activity, {
+      body: 'Tenés un nuevo comunicado.',
+      badge: badgeUrl,
+    }),
   );
 });
 self.addEventListener('notificationclick', (event) => {

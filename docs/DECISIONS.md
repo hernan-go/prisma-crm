@@ -18,6 +18,8 @@ El propietario aprobó el [contrato funcional de PWA-6](iterations/2026-12-pwa-6
 
 **12/12/2026 · PWA-6D.0 aprobada.** El [contrato de comunicaciones](iterations/2026-12-pwa-6-facilitators.md#comunicaciones) sustituye los borradores persistentes, las rectificaciones y la conservación indefinida por redacción en memoria y eliminación efectiva D10/90 días. La única excepción al diferimiento de recepción es el piloto cerrado sujeto a autorización. Se excluye definitivamente toda funcionalidad financiera de la PWA de facilitadores, incluidas consultas, API, navegación y datos económicos. El CRM conserva sus funciones propias.
 
+**13/12/2026 · PWA-6D-UX aprobada para candidata local.** El historial presenta los comunicados de las actividades autorizadas y la redacción selecciona una sola actividad destinataria. Participantes adopta V2 con identidad institucional PRISMA. Se conserva la identidad de instalación y el consentimiento explícito. [Contrato de comunicaciones](iterations/2026-12-pwa-6-facilitators.md#comunicaciones).
+
 ## QG-036 — CRM y portal PWA (03/12/2026)
 
 El propietario aprobó la alternativa B. El CRM administrativo conserva su identidad de instalación y su alcance en `/`. Facilitadores y participantes tendrán un único portal PWA en `/app/`. El servidor autorizará las interfaces y funciones disponibles. El CRM y el portal compartirán backend, dominio y base de datos. Las actualizaciones se aplicarán sin reinstalación habitual. [6B.1-R1](iterations/2026-12-pwa-6b1-portal-infrastructure.md#r1--exclusi%C3%B3n-mutua-durante-actualizaciones-05122026) integrada con F1 corregido y las CI candidata e integrada aprobadas. El portal y el piloto conservan sus respectivos controles de apertura.
