@@ -11,9 +11,9 @@
   min-inline-size: 0;
   display: grid;
   gap: 0.65rem;
-  padding: 0.8rem;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  border: 0;
 }
 .notice-panel label:not(.notice-check) {
   display: grid;
@@ -27,9 +27,16 @@
   padding: 0.65rem;
   font: inherit;
   color: inherit;
-  background: transparent;
-  border: 1px solid currentColor;
+  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--muted) 75%, var(--paper));
   border-radius: 0.5rem;
+}
+.notice-panel textarea {
+  field-sizing: content;
+  resize: none;
+  max-inline-size: 100%;
+  min-block-size: 5.5em;
+  overflow-wrap: anywhere;
 }
 .notice-panel select option {
   color: #182523;
@@ -62,9 +69,15 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.fac-workspace .notice-panel nav.notice-actions {
+  display: flex;
+  gap: 0.35rem;
+}
 .fac-workspace .notice-panel nav.notice-actions button {
+  flex: 1 1 auto;
+  justify-content: center;
   background: var(--paper);
-  border: 1px solid var(--focus);
+  border: 1px solid var(--border);
   color: var(--ink);
 }
 .fac-workspace .notice-panel nav.notice-actions button:is(:hover, [aria-pressed='true']) {
@@ -72,7 +85,8 @@
   color: var(--purple);
 }
 .fac-workspace .notice-panel nav.notice-actions button[aria-pressed='true'] {
-  box-shadow: inset 0 -3px var(--focus);
+  border-color: var(--purple);
+  font-weight: 700;
 }
 .notice-history-scope {
   margin-block: 0.75rem;
@@ -190,16 +204,67 @@
   gap: 0.2rem;
 }
 .notice-dialog[open] {
+  box-sizing: border-box;
+  max-inline-size: calc(100% - 1.5rem);
   max-block-size: calc(100dvh - 2rem);
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid #827797;
   border-radius: 0.85rem;
 }
-.notice-dialog :focus-visible {
-  outline: 3px solid #624f9f;
-  outline-offset: 3px;
+.fac-workspace .notice-panel :focus-visible,
+.portal-participant :focus-visible,
+.learning-confirm.notice-dialog :focus-visible {
+  outline: 2px solid var(--focus, #624f9f);
+  outline-offset: -2px;
 }
+.notice-success[open] {
+  text-align: center;
+}
+.notice-success svg {
+  display: block;
+  margin: 0 auto 0.75rem;
+  color: #705591;
+}
+body:has(.fac-workspace[data-theme='dark']) .notice-success svg {
+  color: #d7c8ff;
+}
+.portal-participant .portal-main:has(.notice-inbox) {
+  padding: 0.75rem clamp(0.75rem, 3vw, 1.25rem);
+}
+.portal-participant .portal-card:has(.notice-inbox) {
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.portal-participant:has(.notice-inbox) .portal-header {
+  padding: 0.5rem 0.75rem;
+  gap: 0.35rem 0.75rem;
+}
+.portal-participant:has(.notice-inbox) .portal-brand {
+  flex: 1 1 8rem;
+}
+.portal-participant:has(.notice-inbox) .portal-brand span {
+  line-height: 1.3;
+}
+.portal-card:has(.notice-inbox) h1 {
+  font-size: 1.25rem;
+  margin: 0 0 0.5rem;
+}
+.notice-inbox :is(h2, h3, p, ul) {
+  margin-block: 0 0.45rem;
+}
+.notice-inbox h2 {
+  font-size: 1.1rem;
+}
+.notice-inbox h3 {
+  font-size: 1.25rem;
+}
+.notice-inbox .notice-message {
+  line-height: 1.5;
+}
+
 .notice-message {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

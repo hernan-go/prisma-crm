@@ -291,7 +291,7 @@
   margin-bottom: 22px;
 }
 .fac-agenda-head > div {
-  flex: 1 1 9em;
+  flex: 1 1 max-content;
   min-inline-size: 0;
 }
 .fac-agenda h2,
@@ -314,9 +314,7 @@
   font-weight: 800;
   border-radius: 15px;
 }
-.fac-agenda-head .fac-kicker {
-  font-size: 0.78rem;
-}
+
 .fac-agenda-head h2 {
   margin: 0.2rem 0 0;
   font-size: 0.91rem;
@@ -659,7 +657,8 @@
     padding: 18px 15px;
   }
   .fac-agenda-head {
-    margin-bottom: 16px;
+    gap: 0.25rem 0.5rem;
+    margin-bottom: 0.5rem;
   }
   .fac-participants li {
     padding-inline: 4px;

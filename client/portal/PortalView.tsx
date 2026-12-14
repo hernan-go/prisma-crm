@@ -95,7 +95,7 @@ export function PortalView({
       </header>
       <main id="contenido" className="portal-main" aria-busy={busy || loading}>
         <section className="portal-card" aria-labelledby="portal-title">
-          <p className="portal-eyebrow">Portal PRISMA</p>
+          {!(authenticated && participant) && <p className="portal-eyebrow">Portal PRISMA</p>}
           <h1 id="portal-title">
             {authenticated
               ? `Hola, ${state.identity.displayName}`

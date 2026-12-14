@@ -59,8 +59,17 @@ Contrato funcional aprobado por el propietario el 04/12/2026. Implementación pe
 - Al emitir el undécimo se elimina el más antiguo por perfil efectivo entre todas sus actividades, incluidas delegaciones, junto con bandeja, aperturas y despachos dependientes. Máximo 90 días. Auditoría técnica sin contenido durante 180 días. Respaldo general MySQL previa verificación, sin copia específica en Drive.
 - Se excluyen borradores persistentes, editor enriquecido, adjuntos en comunicados, rectificaciones, versiones, programación manual, papelera, buscadores, chat, mensajería individual y toda función financiera en el portal de facilitadores. WhatsApp sigue siendo externo.
 - 6D.1 integrada cubre backend y persistencia. 6D.2-A integrada cubre identidad participante mínima. 6D.2-B integrada incorpora la interfaz de facilitadores y la bandeja en `/app/participantes`. La consulta de alcance comparte autorización por actividad y grupos vigentes con la emisión. [6D.3 desplegada](../ARCHITECTURE.md#web-push-del-piloto) permite instalación participante y Web Push voluntario. El consentimiento por instalación sobrevive al vencimiento de ocho horas. Logout explícito, retiro y revocación general cancelan despachos. Una baja selectiva conserva derechos ajenos. Solo la apertura autenticada del detalle cuenta para seguimiento. La recepción en segundo plano y la reapertura se acreditaron parcialmente en Android durante el piloto cerrado. G6.13 fue aprobado con observaciones. La aceptación física integral y los envíos generales siguen sujetos a autorización.
-- PWA-6D-UX es una candidata local con historial transversal, presentación V2, gestión de foco, reconciliación de estado de avisos y badge institucional. Conserva audiencia, confirmación, autorización e identidad de instalación. La presentación física del badge queda pendiente.
 - PWA-7 generaliza recepción y cubre confirmación anticipada («Sí, voy», «No voy», «Decido luego»), edición hasta el inicio, avisos a 24 h y a 2 h solo sin respuesta, suspensión, reprogramación y altas tardías. La asistencia efectiva es independiente. La [issue #14](https://github.com/hernan-go/prisma-crm/issues/14) sigue abierta hasta aceptación integral.
+
+### Aceptación móvil R2
+
+Mobile First P000 rige ambas PWA. La referencia es un teléfono de 390 CSS px, con reflujo a 320, 360 y 430 px en ambos temas. Priorizar ancho útil, texto legible y controles táctiles. Usar agrupación semántica sin cajas decorativas anidadas y un único indicador de foco de dos píxeles con el color de foco del tema.
+
+El selector distingue la modalidad histórica de la oferta vigente. En actividades grupales admite selección global. En individuales exige elegir cada turno. Identificar cada destino por día y horario, reservando los IDs para el transporte. La vista previa y la confirmación de audiencia siguen a cargo del servidor. La emisión acreditada abre un diálogo que se descarta explícitamente.
+
+En el baseline, la comprobación ordinaria deshabilitaba todo el fieldset y quitaba el foco al editor. R2 mantiene la edición local y pausa las operaciones remotas durante la comprobación. La denegación, el cambio de identidad y el vencimiento conservan sus barreras. El mensaje crece en el eje vertical y la bandeja y el detalle aprovechan el ancho disponible.
+
+El propietario acreditó la recepción y el badge del baseline en el POCO X7 Pro. El teclado Android, el tacto y la aceptación definitiva de R2 quedan pendientes de la prueba física. Continúa el piloto cerrado.
 
 ## Orden de entrega
 

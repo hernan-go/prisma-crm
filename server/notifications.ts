@@ -51,6 +51,7 @@ interface Member {
   offering: number;
 }
 interface Group {
+  mode: 'individual' | 'group';
   id: number;
   year: number;
   month: number;
@@ -76,7 +77,7 @@ async function authorizedGroups(
   const allowed = permitted(p, activity);
   if (selected.some((g) => !allowed.includes(g))) throw denied();
   const rows = await query<Group>(
-    `SELECT s.id,p.year,p.month,a.name,s.day,s.start,s.end
+    `SELECT s.id,p.year,p.month,a.name,o.mode,s.day,s.start,s.end
  FROM facilitator_profiles f JOIN schedule_instructors i ON i.instructor_id=f.instructor_id
  JOIN activity_schedules s ON s.id=i.schedule_id AND s.active=1
  JOIN period_activities o ON o.id=s.offering_id AND o.active=1
@@ -142,6 +143,7 @@ export function facilitatorNotifications(
         if ((await time(db)) >= scope.expiresAt) throw denied();
         return {
           activity,
+          mode: rows[0]?.mode ?? null,
           activityName: rows.length ? label(rows[0].name) : '',
           groups: rows.map(({ id, day, start, end }) => ({ id, day, start, end })),
         };

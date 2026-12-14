@@ -39,6 +39,7 @@ it('drops revoked selections and invalidates previews when scope changes', () =>
   const a = {
     activity: 1,
     activityName: 'QA',
+    mode: 'group' as const,
     groups: [
       { id: 1, day: 0, start: '10:00', end: '11:00' },
       { id: 2, day: 2, start: '10:00', end: '11:00' },
@@ -47,6 +48,7 @@ it('drops revoked selections and invalidates previews when scope changes', () =>
   const b = { ...a, groups: [a.groups[1]] };
   expect(reconcileGroups([1, 2], b)).toEqual([2]);
   expect(reconcileGroups([1], undefined)).toEqual([]);
+  expect(sameScope(a, { ...a, mode: 'individual' })).toBe(false);
   expect(sameScope(a, b)).toBe(false);
   expect(sameScope(a, { ...a, groups: [...a.groups].reverse() })).toBe(true);
 });

@@ -33,6 +33,7 @@ export const history = z.array(
 );
 export const scope = z.object({
   activity: z.number(),
+  mode: z.enum(['group', 'individual']).nullable(),
   activityName: z.string(),
   groups: z.array(
     z.object({
@@ -84,6 +85,7 @@ export const reconcileGroups = (ids: number[], scope?: Scope) =>
 export function sameScope(a: Scope, b: Scope) {
   return (
     a.activity === b.activity &&
+    a.mode === b.mode &&
     a.activityName === b.activityName &&
     a.groups.length === b.groups.length &&
     a.groups.every((x) =>

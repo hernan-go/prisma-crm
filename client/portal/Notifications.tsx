@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { CircleCheck } from 'lucide-react';
 import { z } from 'zod';
 import { KnowledgeDialog } from '../KnowledgeDialog';
 import {
@@ -30,12 +31,14 @@ export function Notifications({
   send,
   guard,
   blocked,
+  checking = false,
   scopeRevision = 0,
 }: {
   activities: Activity[];
   send: (action: string, body: unknown) => Promise<unknown>;
   guard: RefObject<LearningExitGuard | null>;
   blocked?: boolean;
+  checking?: boolean;
   scopeRevision?: number;
 }) {
   const [scopes, setScopes] = useState<Scope[]>();
@@ -54,6 +57,7 @@ export function Notifications({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [issued, setIssued] = useState(false);
   const [notice, setNotice] = useState('');
   const [revision, refresh] = useState(0);
   const lock = useRef(false);
@@ -127,11 +131,11 @@ export function Notifications({
         if (active) setValidating(false);
       }
     }
-    if (!blocked) void load();
+    if (!blocked && !checking) void load();
     return () => {
       active = false;
     };
-  }, [activities, send, revision, scopeRevision, view, blocked]);
+  }, [activities, send, revision, scopeRevision, view, blocked, checking]);
 
   useEffect(() => {
     const recheck = () => {
@@ -147,7 +151,12 @@ export function Notifications({
   useEffect(() => {
     if (!scopes || validating) return;
     const current = scopes.find((s) => s.activity === selectedId);
-    if (!current && selectedId !== undefined) setSelected(undefined);
+    if (!current && selectedId !== undefined) {
+      setSelected(undefined);
+      setTitle('');
+      setMessage('');
+      setError('El acceso a esta actividad ya no está disponible.');
+    }
     setGroups((old) => {
       const next = reconcileGroups(old, current);
       return next.length === old.length ? old : next;
@@ -223,7 +232,7 @@ export function Notifications({
   }, [guard, dirty, confirm.confirm, uncertain]);
 
   async function run(action: () => Promise<void>) {
-    if (lock.current || blocked) return;
+    if (lock.current || blocked || checking) return;
     lock.current = true;
     setPending(true);
     setError('');
@@ -295,11 +304,8 @@ export function Notifications({
           throw Error('Unexpected receipt');
         if (!live.current) return;
         reset();
-        setNotice(
-          receipt.status === 'issued'
-            ? 'Comunicado emitido.'
-            : 'El comunicado se emitió y ya no está disponible.',
-        );
+        if (receipt.status === 'issued') setIssued(true);
+        else setNotice('El comunicado se emitió y ya no está disponible.');
         refresh((n) => n + 1);
       } catch (e) {
         if (!live.current) return;
@@ -376,6 +382,19 @@ export function Notifications({
       )}
       {error && !ready && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      {issued && !blocked && (
+        <KnowledgeDialog
+          title="Comunicado emitido"
+          className="learning-confirm notice-dialog notice-success"
+          close={() => setIssued(false)}
+          returnFocus={() => activitySelect.current ?? composeButton.current}
+        >
+          <CircleCheck size={38} aria-hidden="true" />
+          <button data-initial-focus onClick={() => setIssued(false)}>
+            Aceptar
+          </button>
+        </KnowledgeDialog>
+      )}
       {view === 'new' && Boolean(scopes?.length) && (
         <form
           onSubmit={(e) => {
@@ -383,8 +402,7 @@ export function Notifications({
             showPreview();
           }}
         >
-          <fieldset disabled={pending || blocked || validating || Boolean(ready)}>
-            <legend>Redactar comunicado</legend>
+          <fieldset aria-label="Nuevo comunicado" disabled={pending || blocked || Boolean(ready)}>
             <label>
               Actividad destinataria
               <select
@@ -405,22 +423,24 @@ export function Notifications({
             </label>
             {selected && (
               <fieldset>
-                <legend>Grupos</legend>
-                <label className="notice-check">
-                  <input
-                    type="checkbox"
-                    checked={groups.length === selected.groups.length}
-                    ref={(input) => {
-                      if (input)
-                        input.indeterminate =
-                          groups.length > 0 && groups.length < selected.groups.length;
-                    }}
-                    onChange={(e) =>
-                      setGroups(e.target.checked ? selected.groups.map((g) => g.id) : [])
-                    }
-                  />{' '}
-                  Todos los grupos disponibles de esta actividad
-                </label>
+                <legend>{selected.mode === 'group' ? 'Grupos' : 'Turnos individuales'}</legend>
+                {selected.mode === 'group' && (
+                  <label className="notice-check">
+                    <input
+                      type="checkbox"
+                      checked={groups.length === selected.groups.length}
+                      ref={(input) => {
+                        if (input)
+                          input.indeterminate =
+                            groups.length > 0 && groups.length < selected.groups.length;
+                      }}
+                      onChange={(e) =>
+                        setGroups(e.target.checked ? selected.groups.map((g) => g.id) : [])
+                      }
+                    />{' '}
+                    Todos los grupos
+                  </label>
+                )}
                 {selected.groups.map((g) => (
                   <label key={g.id} className="notice-check">
                     <input
@@ -432,7 +452,7 @@ export function Notifications({
                         )
                       }
                     />{' '}
-                    {groupSchedule(g)} · Grupo {g.id}
+                    {groupSchedule(g)}
                   </label>
                 ))}
               </fieldset>
@@ -452,7 +472,7 @@ export function Notifications({
             <label>
               Mensaje{' '}
               <textarea
-                rows={5}
+                rows={3}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 aria-describedby="notice-message-count"
@@ -465,7 +485,9 @@ export function Notifications({
             <button
               ref={previewButton}
               type="submit"
-              disabled={!groups.length || !titleInfo.valid || !messageInfo.valid}
+              disabled={
+                checking || validating || !groups.length || !titleInfo.valid || !messageInfo.valid
+              }
             >
               Ver vista previa
             </button>
@@ -505,7 +527,7 @@ export function Notifications({
         ) : (
           !loadError && <p role="status">Cargando comunicados…</p>
         ))}
-      {ready && (
+      {ready && !blocked && (
         <KnowledgeDialog
           title="Vista previa"
           className="learning-confirm notice-dialog"
@@ -541,7 +563,7 @@ export function Notifications({
             </button>
             <button
               className="notice-issue"
-              disabled={pending || blocked || validating || !readyValid}
+              disabled={pending || blocked || checking || validating || !readyValid}
               onClick={issue}
             >
               {pending ? 'Emitiendo…' : uncertain ? 'Reintentar emisión' : 'Confirmar emisión'}

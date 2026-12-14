@@ -177,8 +177,17 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('closed notification pilot'
   it('lists only scheduled current groups within assigned pilot scope', async () => {
     await expect(send({ kind: 'scope', activity: 1 })).resolves.toMatchObject({
       activity: 1,
+      mode: 'group',
       groups: [{ id: 1 }, { id: 2 }],
     });
+    await execute("UPDATE period_activities SET mode='individual' WHERE id=1");
+    try {
+      await expect(send({ kind: 'scope', activity: 1 })).resolves.toMatchObject({
+        mode: 'individual',
+      });
+    } finally {
+      await execute("UPDATE period_activities SET mode='group' WHERE id=1");
+    }
     await expect(send({ kind: 'scope', activity: 999 })).rejects.toMatchObject({ status: 403 });
     vi.stubEnv(
       'NOTIFICATION_PILOT',

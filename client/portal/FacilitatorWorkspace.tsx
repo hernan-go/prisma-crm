@@ -410,7 +410,8 @@ export function FacilitatorWorkspace({
               activities={profile.activities}
               send={learning}
               guard={guard}
-              blocked={agendaBlocked || checking}
+              blocked={agendaBlocked}
+              checking={checking}
               scopeRevision={agendaRevision}
             />
           )}
