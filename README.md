@@ -124,7 +124,7 @@ Los scripts privados seleccionan la base correspondiente; las credenciales perma
 | APP_URL                         | Origen exacto, sin barra final; HTTPS en producción                                                    |
 | DB_HOST / DB_PORT               | Servidor y puerto MySQL provistos por SiteGround                                                       |
 | DB_NAME / DB_USER / DB_PASSWORD | Credenciales exclusivamente del servidor                                                               |
-| DB_SSL                          | `true` si MySQL exige TLS con certificado verificable; no desactivar verificación para sortear errores |
+| DB_SSL                          | `true` para TCP con hostname DNS, CA confiable y verificación de identidad. Ver [perfiles de transporte MySQL](docs/iterations/2026-12-security-01-mysql2.md). |
 | TRUST_PROXY                     | Número de proxies confiables; por defecto 0, confirmar topología con el proveedor antes de cambiar     |
 | ADMIN_PASSWORD_HASH             | Hash scrypt generado por `npm run auth:configure`; nunca contraseña plaintext                          |
 | SESSION_SECRET                  | Secreto aleatorio de al menos 64 caracteres; generado por el mismo comando                             |

@@ -21,7 +21,7 @@ export function guardPool(pool: any) {
     return guardConnection(await getConnection());
   };
   for (const method of ['query', 'execute']) {
-    pool[method] = async (...args: any[]) => {
+    const guarded = async (...args: unknown[]) => {
       const connection = await pool.getConnection();
       try {
         return await connection[method](...args);
@@ -29,6 +29,9 @@ export function guardPool(pool: any) {
         connection.release();
       }
     };
+    // The portal recovery subprocess passes the lazy pool with getter-only methods.
+    // Install the guard without evaluating those getters before authorization.
+    Object.defineProperty(pool, method, { value: guarded, configurable: true, writable: true });
   }
   return pool;
 }

@@ -129,7 +129,7 @@ describe.skipIf(!enabled)('Integración MySQL real: recorrido completo', () => {
   }, 30000);
   afterAll(() => pool.end());
   it('crea persona, valida duplicado y edita contacto', async () => {
-    let r = await agent.post('/api/people').send(person);
+    let r = await agent.post('/api/people').send({ ...person, unknown_column: 'ignored' });
     expect(r.status).toBe(201);
     pid = r.body.id;
     expect((await agent.post('/api/people').send(person)).status).toBe(409);

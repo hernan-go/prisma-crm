@@ -116,6 +116,15 @@ describe('Driver boundary protects fixtures, migrations, transactions and cleanu
       expect(acquire).not.toHaveBeenCalled();
     },
   );
+  it('guards the lazy application pool before reading transport settings', async () => {
+    vi.stubEnv('DB_NAME', env.DB_NAME);
+    vi.stubEnv('ALLOW_DESTRUCTIVE_DB_TESTS', '');
+    vi.stubEnv('DB_SSL', 'invalid');
+    const { pool } = await import('../server/db');
+    guardPool(pool);
+    await expect(pool.query('SELECT 1')).rejects.toThrow('authorization');
+    await expect(pool.execute('SELECT 1')).rejects.toThrow('authorization');
+  });
   it('checks every checkout and destroys a mismatched connection before caller SQL', async () => {
     for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
     const { pool, connection, acquire } = fakePool();

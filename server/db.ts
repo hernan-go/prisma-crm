@@ -4,18 +4,45 @@ import mysql, {
   type RowDataPacket,
   type ResultSetHeader,
 } from 'mysql2/promise';
-export const pool = mysql.createPool({
-  host: process.env.DB_HOST || '127.0.0.1',
-  port: Number(process.env.DB_PORT || 3306),
-  user: process.env.DB_USER || 'prisma',
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME || 'prisma',
-  connectionLimit: 8,
-  charset: 'utf8mb4',
-  dateStrings: true,
-  timezone: 'Z',
-  ...(process.env.DB_SSL === 'true' ? { ssl: { rejectUnauthorized: true } } : {}),
-});
+import { mysqlTransport } from './mysql-transport.js';
+
+function createPool() {
+  return mysql.createPool({
+    ...mysqlTransport(process.env),
+    user: process.env.DB_USER || 'prisma',
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME || 'prisma',
+    connectionLimit: 8,
+    charset: 'utf8mb4',
+    dateStrings: true,
+    timezone: 'Z',
+  });
+}
+
+// Modules used by offline tools and unit tests need no credentials at import time.
+let sharedPool: ReturnType<typeof createPool> | undefined;
+let closed = false;
+function activePool() {
+  if (closed) throw Error('Pool is closed.');
+  return (sharedPool ??= createPool());
+}
+export const pool = {
+  async getConnection() {
+    return activePool().getConnection();
+  },
+  get execute() {
+    const db = activePool();
+    return db.execute.bind(db);
+  },
+  get query() {
+    const db = activePool();
+    return db.query.bind(db);
+  },
+  async end() {
+    closed = true;
+    await sharedPool?.end();
+  },
+};
 export type Connection = Pick<PoolConnection, 'execute'>;
 export async function query<T = Record<string, any>>(
   sql: string,

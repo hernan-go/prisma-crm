@@ -26,6 +26,8 @@ import {
   type LearningAuthority,
 } from '../server/learning';
 import { deleteCatalog } from '../server/offerings';
+import * as drive from '../server/learning-drive';
+import { monthlyLearningBackup } from '../server/learning-backup-monthly';
 
 async function mutateLearning(authority: LearningAuthority, input: unknown) {
   await resolveLearningIntent(authority, input, 'register');
@@ -1238,5 +1240,58 @@ describe.skipIf(process.env.RUN_DB_TESTS !== 'true')('learning isolated MySQL', 
       [digest(ownerToken)],
     );
     await expect(mutateLearning(delegated, create())).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('releases the monthly lock and reuses the journal ID after an ambiguous Drive result', async () => {
+    await migrate('031.sql');
+    const now = new Date('2091-04-15T12:00:00Z');
+    const folder = 'qa_backup_folder',
+      volume = 'qa_drive_volume',
+      id = 'qa_backup_object';
+    const hash = 'ab'.repeat(32);
+    vi.stubEnv('LEARNING_BACKUP_MONTHLY_ENABLED', 'true');
+    vi.stubEnv('LEARNING_DRIVE_BACKUP_FOLDER_ID', folder);
+    const config = vi
+      .spyOn(drive, 'driveConfig')
+      .mockReturnValue({ id: volume, root: 'qa_other_root', path: 'unused' });
+    const allocate = vi.spyOn(drive, 'newDriveId').mockResolvedValue(id);
+    let ambiguous = true;
+    const metadata = vi.spyOn(drive, 'driveMetadata').mockImplementation(async (key) => {
+      if (key === folder)
+        return {
+          id: folder,
+          driveId: volume,
+          parents: [volume],
+          trashed: false,
+          mimeType: 'application/vnd.google-apps.folder',
+        };
+      expect(key).toBe(id);
+      if (ambiguous) throw Error('synthetic Drive outage');
+      return {
+        id,
+        driveId: volume,
+        parents: [folder],
+        trashed: false,
+        mimeType: 'application/zip',
+        size: '12',
+        sha256Checksum: hash,
+        appProperties: { oberonBackupMonth: '2091-04', oberonBackupSha256: hash },
+      };
+    });
+    try {
+      await expect(monthlyLearningBackup(now)).rejects.toThrow('synthetic Drive outage');
+      ambiguous = false;
+      await expect(monthlyLearningBackup(now)).resolves.toMatchObject({ id, reused: true });
+      expect(allocate).toHaveBeenCalledTimes(1);
+      const [lock] = await query(
+        "SELECT IS_FREE_LOCK(CONCAT('oberon-bak:',LEFT(SHA2(DATABASE(),256),40))) AS available",
+      );
+      expect(lock.available).toBe(1);
+    } finally {
+      metadata.mockRestore();
+      allocate.mockRestore();
+      config.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 });

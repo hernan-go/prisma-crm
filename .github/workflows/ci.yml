@@ -69,6 +69,11 @@ jobs:
         run: |
           set -euo pipefail
           service_id='${{ job.services.mysql.id }}'
+          umask 077
+          pin="$RUNNER_TEMP/mysql-$service_id-public.pem"
+          docker exec "$service_id" cat /var/lib/mysql/public_key.pem > "$pin"
+          test -s "$pin"
+          echo "DB_SERVER_PUBLIC_KEY_FILE=$pin" >> "$GITHUB_ENV"
           server_uuid=$(docker exec "$service_id" mysql -uroot -plocal-ci-only -Nse 'SELECT @@server_uuid')
           token=$(openssl rand -hex 32)
           # Only this ephemeral service: permit schema-scoped users to create audit triggers.
@@ -77,5 +82,7 @@ jobs:
           echo "TEST_DB_SERVER_UUID=$server_uuid" >> "$GITHUB_ENV"
           echo "TEST_DB_DISPOSABLE_TOKEN=$token" >> "$GITHUB_ENV"
           echo 'ALLOW_DESTRUCTIVE_DB_TESTS=destroy-disposable-only' >> "$GITHUB_ENV"
+      - name: Verify cold authentication before the suite account warms its cache
+        run: node --import tsx scripts/verify-mysql-auth.ts
       - name: Single integration suite on its own accredited service
         run: npx vitest run --no-file-parallelism --hookTimeout=30000 "${{ matrix.suite }}"

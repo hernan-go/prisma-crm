@@ -85,6 +85,15 @@ it('accredits the new service before its single suite and keeps protected names 
   expect(configuration.jobs.verify.services).toBeUndefined();
   expect(configuration.jobs.verify.env?.RUN_DB_TESTS).toBeUndefined();
   expect(integrations).toContain("service_id='${{ job.services.mysql.id }}'");
+  expect(integrations).toContain(
+    'docker exec "$service_id" cat /var/lib/mysql/public_key.pem > "$pin"',
+  );
+  expect(integrations).toContain('echo "DB_SERVER_PUBLIC_KEY_FILE=$pin" >> "$GITHUB_ENV"');
+  const coldCheck = integrations.indexOf('run: node --import tsx scripts/verify-mysql-auth.ts');
+  expect(coldCheck).toBeGreaterThan(
+    integrations.indexOf('CREATE TABLE prisma_test_disposable_marker'),
+  );
+  expect(coldCheck).toBeLessThan(integrations.indexOf('run: npx vitest'));
   expect(integrations.indexOf('CREATE TABLE prisma_test_disposable_marker')).toBeLessThan(
     integrations.indexOf('run: npx vitest'),
   );

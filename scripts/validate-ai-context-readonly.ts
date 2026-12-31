@@ -17,7 +17,8 @@ export async function validateAiContextReadOnly() {
   check(process.env.RUN_AI_READ_DB_TESTS === 'true', 'Explicit read-only opt-in required');
   check(process.env.DB_NAME === 'prisma_test', 'Only prisma_test allowed');
   check(
-    ['127.0.0.1', 'localhost', '::1'].includes(process.env.DB_HOST || '127.0.0.1'),
+    !process.env.DB_SOCKET_PATH &&
+      ['127.0.0.1', 'localhost', '::1'].includes(process.env.DB_HOST || '127.0.0.1'),
     'Only local MySQL allowed',
   );
   const db = await pool.getConnection();

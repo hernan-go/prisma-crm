@@ -17,7 +17,8 @@ export function parseTarget(args: string[], env = process.env) {
     ])
     .parse(args);
   if (
-    env.DB_HOST !== host ||
+    (env.DB_SOCKET_PATH || env.DB_HOST) !== host ||
+    Boolean(env.DB_SOCKET_PATH && env.DB_HOST) ||
     env.DB_PORT !== port ||
     env.DB_NAME !== database ||
     !env.DB_USER ||
