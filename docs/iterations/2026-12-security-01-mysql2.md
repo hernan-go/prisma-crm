@@ -1,6 +1,20 @@
 # OBERON-SECURITY-01 · Transporte MySQL
 
-Candidato local sobre `b29ef2ee5c8ad2c546d507d596a1df35323d72a3`. El driver fijado en `mysql2@3.27.0` incorpora las correcciones de [GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9) y [GHSA-cc6q-ch5m-cffx](https://github.com/sidorares/node-mysql2/security/advisories/GHSA-cc6q-ch5m-cffx).
+## Cierre técnico productivo — 31/12/2026
+
+Aceptación técnica completa informada por el propietario. Commit desplegado `34d74fa78303e5a4363738c63c5500de10c4b00e`; release `1798687398-bmviwf`; CI integrada #185, 14/14; SiteGround COMPLETADO, build exit code 0. mysql2 3.27.0 instalado/verificado; MySQL 8.4.11-12; identidad de base y journal exacto 001–034 aprobados. Sin migraciones ni modificaciones de datos de negocio. Smoke CRM/PWA 6/6 aprobado por el propietario.
+
+Transporte definitivo `DB_SOCKET_PATH=/tmp/mysql.sock`; `DB_HOST` y `DB_SSL` eliminadas deliberadamente. Se conservaron `DB_PORT=3306` y `NODE_EXTRA_CA_CERTS`. TLS anterior falló por hostname mismatch; no se debilitó validación. SiteGround sincronizó `.env-local`. Dispatch satisfactorio 2026-12-31T03:36:01.652Z, contadores en cero; purge satisfactorio 2026-12-31T04:00:01.513Z, `Notification maintenance complete`; ambos cron restablecidos a frecuencia original. Respaldo privado de configuración conservado y verificado. Rollback no ensayado; inspección de procesos restringida por proveedor.
+
+**Estado:** `implementado`, `probado` y `desplegado` según evidencia indicada; aceptado técnicamente. Sin nuevas verificaciones por Codex en este cierre documental. La auditoría de dependencias dejó **ocho hallazgos independientes: siete altos y uno moderado**. Son deuda separada; esta evidencia no acredita explotación ni exposición efectiva de esos hallazgos. No atribuir severidad ni superficie concreta sin revisión propia. La corrección requiere iteraciones separadas.
+
+## Dirección posterior
+
+El 31/12/2026 se aprobó en Google Drive una nueva dirección pedagógica, «PWA — Ideas y decisiones funcionales». Se registra su existencia sin reconciliar contenido aquí. La revisión consolidada anterior a PWA-7 debe integrar esa fuente, preservar decisiones y trabajo aprobados y crear `docs/PEDAGOGICAL_MODEL.md`. PWA-7 no se inicia antes de ese corte.
+
+## Antecedentes históricos — candidatura local
+
+Candidatura local sobre `b29ef2ee5c8ad2c546d507d596a1df35323d72a3`. El driver fijado en `mysql2@3.27.0` incorpora las correcciones de [GHSA-f763-mv98-7rv9](https://github.com/advisories/GHSA-f763-mv98-7rv9) y [GHSA-cc6q-ch5m-cffx](https://github.com/sidorares/node-mysql2/security/advisories/GHSA-cc6q-ch5m-cffx).
 
 | Transporte  | Configuración del proceso                                                                                                                                                                                                                       |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -25,7 +39,7 @@ La instalación limpia del checkpoint y el lockfile resuelven una sola copia de 
 
 Se retiró el único servidor sintético después de las pruebas. Los esquemas locales tuvieron cuentas y marcadores separados en esa instancia. GitHub utiliza un servicio por suite. El socket Unix real y el entorno de alojamiento siguen pendientes.
 
-## Acreditación previa al release
+## Antecedente histórico — acreditación previa al release
 
 El propietario debe confirmar para OBERON los endpoints, plugins de cuenta y transporte disponibles en SiteGround. Acreditar por proceso el destino, la legibilidad del material de confianza, la identidad del servidor y la apertura de conexiones nuevas. Para socket, incluir ruta, permisos, puerto reportado y UUID. Comprobar disponibilidad de configuración para la web y la ejecución fuera de HTTP de mantenimiento, respaldo mensual y despacho de notificaciones.
 
